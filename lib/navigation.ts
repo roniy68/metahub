@@ -1,7 +1,9 @@
 import {
   BadgeCheck,
+  Globe,
   KeyRound,
   LayoutDashboard,
+  MessageSquare,
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
@@ -33,7 +35,11 @@ export const ALL_ROLES: Role[] = [
   'Parts',
   'Procurement',
   'Accounts',
+  'Meta Manager',
+  'Meta Agent',
 ]
+
+export const META_ROLES: Role[] = ['Meta Manager', 'Meta Agent']
 
 /**
  * Template navigation. Add groups/items here as feature routes land.
@@ -49,6 +55,18 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: LayoutDashboard,
         roles: ALL_ROLES,
         exact: true,
+      },
+      {
+        label: 'MetaHub',
+        href: '/meta',
+        icon: Globe,
+        roles: META_ROLES,
+      },
+      {
+        label: 'Inbox',
+        href: '/meta/inbox',
+        icon: MessageSquare,
+        roles: META_ROLES,
       },
       {
         label: 'Session',

@@ -1,16 +1,17 @@
 # AGENTS.md
 
-AI instructions for `meal-management-ui`. Read this before changing code.
+AI instructions for `metahub`. Read this before changing code.
 
 ## Project
 
-Next.js 16 App Router starter for Continental Works meal management. Current scope: authentication plus post-login dashboard. Feature modules are intentionally absent; add them incrementally.
+Next.js 16 App Router starter for Continental Works MetaHub. Current scope: authentication, post-login dashboard, and Meta Business workspace. Add further feature modules incrementally.
 
-App root: `/home/ahr/WORKPLACE/meal-management-ui`
+App root: `/home/ahr/WORKPLACE/metahub`
 Sibling Vite app: `/home/ahr/WORKPLACE/workshop-builder-ui`
-Implementation docs: `docs/01-meal-management-ui-auth.md`
-CRUD utility docs: `docs/02-meal-management-ui-crud-utils.md`
+Implementation docs: `docs/01-metahub-auth.md`
+CRUD utility docs: `docs/02-metahub-crud-utils.md`
 App shell template docs: `docs/03-app-shell-template.md`
+Meta integration docs: `docs/04-meta-integration.md`
 Older JWT spec: `docs/00-auth-erp-sso-doc.md` — historical, do not follow for this app.
 
 ## Non-negotiables
@@ -72,6 +73,10 @@ app/(auth)/login/page.tsx        login UI
 app/(app)/layout.tsx             protected layout, requireUser()
 app/(app)/page.tsx               redirect to /dashboard
 app/(app)/dashboard/page.tsx     post-login dashboard
+app/(app)/meta/layout.tsx        Meta role guard
+app/(app)/meta/page.tsx          Meta Business workspace
+app/(app)/meta/inbox/page.tsx    redirect to Meta inbox tab
+components/meta/meta-workspace.tsx  Meta setup/inbox/leads/ads/catalog/publish UI
 components/app-shell.tsx         mobile-first sidebar, drawer, dynamic navbar
 lib/navigation.ts                nav config + role filtering + active matching
 hooks/use-local-storage-state.ts SSR-safe shell preferences
@@ -84,6 +89,7 @@ app/api/auth/login/route.ts      login exchange
 app/api/auth/me/route.ts         session restore
 app/api/auth/logout/route.ts     logout exchange
 app/api/[...path]/route.ts       ERP BFF proxy
+app/api/meta/*/route.ts          Meta BFF routes
 app/api/upload/route.ts          upload_file proxy
 lib/config.ts                    env, cookie/header names, ERP methods
 lib/types.ts                     DTO/session types
@@ -94,6 +100,8 @@ lib/api/auth-client.ts           login/me/logout browser calls
 lib/api/workshop-api.ts          typed API helper methods
 lib/api/crud-shared.ts           shared CRUD types, endpoints, query helpers
 lib/api/crud.ts                  browser CRUD factory
+lib/api/erp-proxy.ts             shared Meta BFF proxy helper
+lib/meta/client.ts               Meta browser API client
 lib/api/server-crud.ts           server CRUD factory
 lib/auth/session.ts              getServerAuthSession, requireUser, requireRole
 lib/auth/roles.ts                role normalization/elevation
@@ -197,7 +205,7 @@ Rules:
 - Use `createBody` / `updateBody` / `deleteBody` / `setStatusBody` when ERP wraps payloads in `data`.
 - `listAll()` assumes `page` / `pageSize` query params and `data` / `meta.total` response shape.
 - Reuse `buildQuery()`, `listRows()`, `listTotal()` from `crud-shared.ts` for custom cases.
-- Full docs: `docs/02-meal-management-ui-crud-utils.md`.
+- Full docs: `docs/02-metahub-crud-utils.md`.
 
 ## App shell template
 

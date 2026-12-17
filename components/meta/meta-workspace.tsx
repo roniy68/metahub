@@ -1,0 +1,407 @@
+'use client'
+
+import { useEffect, useMemo, useState, useTransition, type Dispatch, type SetStateAction } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { Building2, CheckCircle2, Globe, Link2, Megaphone, MessageSquare, RefreshCw, Send, ShoppingBag, Webhook, type LucideIcon } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
+import { setCompanyContext } from '@/lib/api/client'
+import type { MetaChannel, MetaCompanyUser, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, SessionUser } from '@/lib/types'
+
+type Tab = 'overview' | 'inbox' | 'leads' | 'ads' | 'catalog' | 'publish' | 'setup'
+type PublishForm = { message: string; link: string; image_url: string; caption: string; reason: string; confirm: boolean }
+type ProductForm = { retailer_id: string; name: string; price: string; currency: string; availability: string; image_url: string; url: string; reason: string; confirm: boolean }
+type ProfileForm = { profileName: string; appId: string; loginConfigurationId: string; graphApiVersion: string; appSecret: string; notes: string }
+type ConnectionForm = { name: string; appId: string; loginConfigurationId: string; graphApiVersion: string; appSecret: string; webhookVerifyToken: string; notes: string }
+type AdUpdateForm = { object_id: string; object_type: string; status: string; daily_budget: string; lifetime_budget: string; reason: string; confirm: boolean }
+
+const TABS: Array<{ id: Tab; label: string; icon: LucideIcon; manager?: boolean }> = [
+  { id: 'overview', label: 'Overview', icon: CheckCircle2, manager: true },
+  { id: 'inbox', label: 'Inbox', icon: MessageSquare },
+  { id: 'leads', label: 'Lead Ads', icon: Globe },
+  { id: 'ads', label: 'Ads & Insights', icon: Megaphone, manager: true },
+  { id: 'catalog', label: 'Catalog', icon: ShoppingBag, manager: true },
+  { id: 'publish', label: 'Publish', icon: Send, manager: true },
+  { id: 'setup', label: 'Setup', icon: Webhook, manager: true },
+]
+
+function err(error: unknown) { return error instanceof Error ? error.message : 'Request failed' }
+
+export function MetaWorkspace({ user }: { user: SessionUser }) {
+  const router = useRouter()
+  const pathname = usePathname()
+  const search = useSearchParams()
+  const isManager = user.isAdministrator || user.isWorkshopAdmin || user.roles.includes('Meta Manager')
+  const visibleTabs = TABS.filter((item) => !item.manager || isManager)
+  const tab = (visibleTabs.find((item) => item.id === search.get('tab'))?.id ?? visibleTabs[0]?.id ?? 'inbox') as Tab
+  const [company, setCompany] = useState(search.get('company') || '')
+  const [status, setStatus] = useState<MetaIntegrationStatus | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, startBusy] = useTransition()
+  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [threads, setThreads] = useState<MetaConversationThread[]>([])
+  const [leads, setLeads] = useState<MetaLeadEvent[]>([])
+  const [users, setUsers] = useState<MetaCompanyUser[]>([])
+  const [selectedThread, setSelectedThread] = useState<MetaConversationThread | null>(null)
+  const [messages, setMessages] = useState<MetaInteraction[]>([])
+  const [messageText, setMessageText] = useState('')
+  const [templateName, setTemplateName] = useState('hello_world')
+  const [availableAssets, setAvailableAssets] = useState<MetaAssetOption[]>([])
+  const [selectedAssets, setSelectedAssets] = useState<Record<string, boolean>>({})
+  const [adChannel, setAdChannel] = useState('')
+  const [insights, setInsights] = useState<MetaInsight[]>([])
+  const [adUpdate, setAdUpdate] = useState<AdUpdateForm>({ object_id: '', object_type: 'campaign', status: '', daily_budget: '', lifetime_budget: '', reason: '', confirm: false })
+  const [catalogChannel, setCatalogChannel] = useState('')
+  const [products, setProducts] = useState<MetaCatalogProduct[]>([])
+  const [publishChannel, setPublishChannel] = useState('')
+  const [publish, setPublish] = useState<PublishForm>({ message: '', link: '', image_url: '', caption: '', reason: 'MetaHub publish', confirm: false })
+  const [product, setProduct] = useState<ProductForm>({ retailer_id: '', name: '', price: '', currency: 'BDT', availability: 'in stock', image_url: '', url: '', reason: 'Catalog sync', confirm: false })
+  const [profile, setProfile] = useState<ProfileForm>({ profileName: 'Shared Meta App', appId: '', loginConfigurationId: '', graphApiVersion: 'v24.0', appSecret: '', notes: '' })
+  const [connection, setConnection] = useState<ConnectionForm>({ name: '', appId: '', loginConfigurationId: '', graphApiVersion: 'v24.0', appSecret: '', webhookVerifyToken: '', notes: '' })
+
+  const companyOptions = useMemo(() => {
+    const ids = status?.companies?.length ? status.companies : user.shopIds
+    return ids.length ? ids : ['']
+  }, [status, user.shopIds])
+
+  function selectTab(next: Tab) {
+    const params = new URLSearchParams(search.toString())
+    params.set('tab', next)
+    if (company) params.set('company', company)
+    router.replace(`${pathname}?${params.toString()}`)
+  }
+
+  async function load(nextCompany = company) {
+    setLoading(true); setError(null)
+    try {
+      const s = isManager ? await metaApi.status(nextCompany || undefined).catch((e) => { setError(err(e)); return null }) : null
+      setStatus(s)
+      const resolved = nextCompany || s?.companies?.[0] || user.shopIds[0] || ''
+      if (resolved && resolved !== company) setCompany(resolved)
+      if (resolved) setCompanyContext(resolved)
+      if (s?.sharedApp) {
+        setProfile((p) => ({ ...p, profileName: s.sharedApp?.name || p.profileName, appId: s.sharedApp?.appId || p.appId, loginConfigurationId: s.sharedApp?.loginConfigurationId || p.loginConfigurationId, graphApiVersion: s.sharedApp?.graphApiVersion || p.graphApiVersion }))
+      }
+      if (s?.connections?.[0]) {
+        const c = s.connections[0]
+        setConnection((p) => ({ ...p, name: c.name || p.name, appId: c.appId || p.appId, loginConfigurationId: c.loginConfigurationId || p.loginConfigurationId, graphApiVersion: c.graphApiVersion || p.graphApiVersion }))
+      }
+      const [t, l] = await Promise.all([
+        metaApi.threads({ company: resolved || undefined, page_size: 25 }).catch((e) => { setError((cur) => cur || err(e)); return { data: [] as MetaConversationThread[] } }),
+        metaApi.leads({ company: resolved || undefined, page_size: 25 }).catch((e) => { setError((cur) => cur || err(e)); return { data: [] as MetaLeadEvent[] } }),
+      ])
+      setThreads(t?.data ?? [])
+      setLeads(l?.data ?? [])
+      if (isManager && resolved) {
+        const u = await metaApi.companyUsers({ company: resolved }).catch(() => null)
+        setUsers(u?.data ?? [])
+      } else {
+        setUsers([])
+      }
+    } catch (e) { setError(err(e)) } finally { setLoading(false) }
+  }
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
+  useEffect(() => { void load(company) }, [company])
+
+  async function loadThread(thread: MetaConversationThread) {
+    setSelectedThread(thread)
+    try {
+      const r = await metaApi.interactions({ company: company || undefined, search: thread.conversationId, page_size: 100 })
+      const rows = (r.data ?? []).filter((i) => (i.conversation_id || i.external_user_id || i.sender_contact) === thread.conversationId)
+      setMessages(rows.reverse())
+    } catch (e) { setError(err(e)) }
+  }
+
+  function run(fn: () => Promise<void>) {
+    startBusy(async () => { setError(null); setNotice(null); try { await fn() } catch (e) { setError(err(e)) } })
+  }
+
+  const channels = status?.channels ?? []
+  const pages = channels.filter((c) => c.type === 'Facebook Page')
+  const instagrams = channels.filter((c) => c.type === 'Instagram Professional Account')
+  const whatsapps = channels.filter((c) => c.type === 'WhatsApp Business Account')
+  const adAccounts = channels.filter((c) => c.type === 'Ad Account')
+  const catalogs = channels.filter((c) => c.type === 'Catalogue')
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600">Meta Business</p>
+          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">MetaHub integration</h1>
+          <p className="mt-1 text-sm text-slate-500">Connect Meta assets, manage inbox and leads, review ads, sync catalog data, and publish content through the Frappe-backed Meta contract.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+            <Building2 className="size-4 text-slate-400" />
+            <select className="bg-transparent text-sm font-medium text-slate-900 outline-none" value={company} onChange={(e) => { setCompany(e.target.value); setCompanyContext(e.target.value) }}>
+              <option value="">Select company</option>
+              {companyOptions.map((c) => <option key={c || 'none'} value={c}>{c || 'No company'}</option>)}
+            </select>
+          </div>
+          <Button variant="outline" onClick={() => run(load)} disabled={busy || loading}><RefreshCw className={busy || loading ? 'size-4 animate-spin' : 'size-4'} />Refresh</Button>
+        </div>
+      </div>
+
+      {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div> : null}
+      {notice ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div> : null}
+
+      <div className="flex flex-wrap gap-2">
+        {visibleTabs.map((t) => {
+          const Icon = t.icon
+          return <Button key={t.id} variant={tab === t.id ? 'default' : 'outline'} onClick={() => selectTab(t.id)}><Icon className="size-4" />{t.label}</Button>
+        })}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric title="Channels" value={String(channels.length)} hint={`${pages.length} pages · ${instagrams.length} IG · ${whatsapps.length} WA`} icon={Globe} />
+        <Metric title="Threads" value={String(threads.length)} hint="Conversation threads" icon={MessageSquare} />
+        <Metric title="Lead events" value={String(leads.length)} hint="Imported Meta leads" icon={Globe} />
+        <Metric title="Webhook" value={status?.webhookHealth?.waitingForFirstEvent ? 'Waiting' : status?.webhookHealth ? 'Active' : 'Unknown'} hint={status?.webhookHealth?.lastEventAt ? `Last: ${status.webhookHealth.lastEventAt}` : 'No event recorded'} icon={Webhook} />
+      </div>
+
+      {tab === 'overview' ? <Overview status={status} isManager={isManager} onConnect={() => run(async () => {
+        const r = await metaApi.oauthStart({ company, connection: status?.connections?.[0]?.id })
+        if (r?.url) window.location.assign(r.url)
+        else setNotice('OAuth URL was not returned by the backend.')
+      })} onSync={() => run(async () => { await metaApi.syncAssets({ company }); setNotice('Assets synced.'); await load() })} /> : null}
+
+      {tab === 'inbox' ? <Inbox threads={threads} selected={selectedThread} messages={messages} messageText={messageText} setMessageText={setMessageText} templateName={templateName} setTemplateName={setTemplateName} channels={channels} users={users} canManage={isManager} onAssign={(thread: MetaConversationThread, assignedTo: string) => run(async () => { await metaApi.assignConversation({ conversation_id: thread.conversationId, assigned_to: assignedTo, company: thread.company || company }); setNotice('Conversation assignment updated.'); await load(); await loadThread(thread) })} onSelect={(t: MetaConversationThread) => void loadThread(t)} onSend={() => run(async () => {
+        if (!selectedThread?.channel || !selectedThread.conversationId) throw new Error('Select a conversation')
+        await metaApi.sendMessage({ channel: selectedThread.channel, recipient_id: selectedThread.conversationId, message: messageText })
+        setMessageText(''); setNotice('Message sent.'); await loadThread(selectedThread)
+      })} onTemplate={() => run(async () => {
+        if (!selectedThread?.channel || !selectedThread.conversationId) throw new Error('Select a conversation')
+        await metaApi.sendTemplate({ channel: selectedThread.channel, recipient_id: selectedThread.conversationId, template_name: templateName, language_code: 'en_US', components: [] })
+        setNotice('Template sent.'); await loadThread(selectedThread)
+      })} /> : null}
+
+      {tab === 'leads' ? <Leads leads={leads} users={users} canManage={isManager} onCreate={(event_id: string) => run(async () => { await metaApi.createLead({ event_id }); setNotice('Lead created/linked.'); await load() })} onAssign={(eventId: string, assignedTo: string) => run(async () => { await metaApi.assignLead({ event_id: eventId, assigned_to: assignedTo }); setNotice('Lead assignment updated.'); await load() })} /> : null}
+
+      {tab === 'ads' ? <Ads channels={adAccounts} value={adChannel} onChange={setAdChannel} insights={insights} form={adUpdate} setForm={setAdUpdate} onLoad={() => run(async () => {
+        const ch = adChannel || adAccounts[0]?.id; if (!ch) throw new Error('No ad account connected')
+        const r = await metaApi.insights({ channel: ch, level: 'account', date_preset: 'last_30d' }); setInsights(r.data ?? []); setAdChannel(ch)
+      })} onSave={() => run(async () => {
+        const ch = adChannel || adAccounts[0]?.id; if (!ch) throw new Error('No ad account connected')
+        await metaApi.updateAdObject({ channel: ch, ...adUpdate }); setNotice('Ad object updated.'); await load()
+      })} /> : null}
+
+      {tab === 'catalog' ? <Catalog channels={catalogs} value={catalogChannel} onChange={setCatalogChannel} products={products} product={product} setProduct={setProduct} onLoad={() => run(async () => {
+        const ch = catalogChannel || catalogs[0]?.id; if (!ch) throw new Error('No catalogue connected')
+        const r = await metaApi.assetObjects({ channel: ch, object_type: 'products', limit: 50 }); setProducts(r.data ?? []); setCatalogChannel(ch)
+      })} onSave={() => run(async () => {
+        const ch = catalogChannel || catalogs[0]?.id; if (!ch) throw new Error('No catalogue connected')
+        await metaApi.saveCatalogProduct({ channel: ch, ...product, price: product.price ? Number(product.price) : undefined }); setNotice('Catalog product saved.'); await load()
+      })} /> : null}
+
+      {tab === 'publish' && isManager ? <Publish channels={[...pages, ...instagrams]} value={publishChannel} onChange={setPublishChannel} form={publish} setForm={setPublish} onPublish={() => run(async () => {
+        const ch = [...pages, ...instagrams].find((c) => c.id === (publishChannel || pages[0]?.id || instagrams[0]?.id))
+        if (!ch) throw new Error('Connect a Facebook Page or Instagram account first')
+        await metaApi.publishPost({ channel: ch.id, channel_type: ch.type, ...publish }); setNotice('Publish request sent to backend.'); setPublish((p) => ({ ...p, message: '', caption: '', link: '', image_url: '', confirm: false }))
+      })} /> : null}
+
+      {tab === 'setup' && isManager ? <Setup status={status} company={company} profile={profile} setProfile={setProfile} connection={connection} setConnection={setConnection} availableAssets={availableAssets} selectedAssets={selectedAssets} setSelectedAssets={setSelectedAssets}
+        onSaveProfile={() => run(async () => { await metaApi.saveAppProfile(profile); setNotice('Shared Meta app profile saved.'); await load() })}
+        onSaveConnection={() => run(async () => { await metaApi.saveConnection({ ...connection, company }); setNotice('Meta connection saved.'); await load() })}
+        onWebhook={() => run(async () => { const r = await metaApi.ensureWebhookToken({ company, connection: status?.connections?.[0]?.id }); setNotice(`Webhook callback: ${r?.callbackUrl || status?.leadWebhookUrl || ''} · Verify token: ${r?.verifyToken || 'already saved'}`); await load() })}
+        onDiscover={() => run(async () => { const r = await metaApi.availableAssets(company, status?.connections?.[0]?.id); setAvailableAssets(r.assets ?? []); setNotice(`Found ${(r?.assets ?? []).length} assets.`) })}
+        onImport={() => run(async () => { const ids = Object.entries(selectedAssets).filter(([, v]) => v).map(([k]) => k); await metaApi.importAssets({ company, connection: status?.connections?.[0]?.id, asset_ids: ids }); setNotice('Selected assets imported.'); await load() })}
+        onSubscribe={(channel: string) => run(async () => { await metaApi.subscribeChannel({ channel }); setNotice('Subscription requested.'); await load() })}
+        onSyncHistory={(channel: string, kind: string) => run(async () => { const r = await metaApi.syncHistory({ channel, kind, limit: 25 }); setNotice(`History sync complete (${r?.imported ?? 0} imported).`) })}
+      /> : null}
+    </div>
+  )
+}
+
+function Metric({ title, value, hint, icon: Icon }: { title: string; value: string; hint: string; icon: LucideIcon }) {
+  return <Card><CardContent className="flex items-start justify-between gap-3 p-5"><div><p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{title}</p><p className="mt-2 text-2xl font-extrabold text-slate-950">{value}</p><p className="mt-1 text-xs text-slate-500">{hint}</p></div><div className="rounded-xl bg-indigo-50 p-2 text-indigo-600"><Icon className="size-5" /></div></CardContent></Card>
+}
+
+function Overview({ status, isManager, onConnect, onSync }: { status: MetaIntegrationStatus | null; isManager: boolean; onConnect: () => void; onSync: () => void }) {
+  return <div className="grid gap-5 lg:grid-cols-2">
+    <Card><CardHeader><CardTitle>Connection status</CardTitle><CardDescription>OAuth and asset readiness from Frappe.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">
+      <Row label="OAuth available" value={status?.oauthAvailable ? 'Yes' : 'No'} />
+      <Row label="Authorization" value={status?.authorizationConfigured ? 'Configured' : 'Missing'} />
+      <Row label="Callback URL" value={status?.callbackUrl || '—'} mono />
+      <Row label="Webhook URL" value={status?.leadWebhookUrl || '—'} mono />
+      <div className="flex flex-wrap gap-2 pt-2">
+        {isManager ? <Button onClick={onConnect}><Link2 className="size-4" />Connect Meta</Button> : null}
+        {isManager ? <Button variant="outline" onClick={onSync}><RefreshCw className="size-4" />Sync assets</Button> : null}
+      </div>
+    </CardContent></Card>
+    <Card><CardHeader><CardTitle>Capabilities</CardTitle><CardDescription>Granted scopes and asset availability.</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-2">
+      {Object.entries(status?.capabilities ?? {}).length ? Object.entries(status?.capabilities ?? {}).map(([k, v]) => <Badge key={k} variant={v ? 'secondary' : 'outline'} className={v ? 'bg-emerald-50 text-emerald-700' : ''}>{k}: {v ? 'ready' : 'missing'}</Badge>) : <p className="text-sm text-slate-500">No capability data yet.</p>}
+    </CardContent></Card>
+  </div>
+}
+function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return <div className="flex items-start justify-between gap-4"><span className="text-slate-500">{label}</span><span className={mono ? 'max-w-[70%] break-all font-mono text-xs text-slate-900' : 'text-right font-medium text-slate-900'}>{value}</span></div>
+}
+
+function Inbox({ threads, selected, messages, messageText, setMessageText, templateName, setTemplateName, channels, users, canManage, onSelect, onSend, onTemplate, onAssign }: {
+  threads: MetaConversationThread[]; selected: MetaConversationThread | null; messages: MetaInteraction[]; messageText: string;
+  setMessageText: Dispatch<SetStateAction<string>>; templateName: string; setTemplateName: Dispatch<SetStateAction<string>>;
+  channels: MetaChannel[]; users: MetaCompanyUser[]; canManage: boolean; onSelect: (thread: MetaConversationThread) => void; onSend: () => void;
+  onTemplate: () => void; onAssign: (thread: MetaConversationThread, assignedTo: string) => void;
+}) {
+  const channelName = (id?: string) => channels.find((c: MetaChannel) => c.id === id)?.name || id || 'Unknown channel'
+  return <div className="grid gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
+    <Card className="min-h-[420px]"><CardHeader><CardTitle>Conversations</CardTitle><CardDescription>Webhook-backed Meta threads.</CardDescription></CardHeader><CardContent className="space-y-2">
+      {threads.length ? threads.map((t: MetaConversationThread) => <button key={t.conversationId} onClick={() => onSelect(t)} className={`w-full rounded-lg border px-3 py-3 text-left ${selected?.conversationId === t.conversationId ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+        <div className="flex items-center justify-between gap-2"><p className="truncate text-sm font-semibold text-slate-900">{t.senderName || t.senderContact || t.conversationId}</p><Badge variant="outline">{t.messageCount}</Badge></div>
+        <p className="mt-1 truncate text-xs text-slate-500">{t.lastMessage || 'No message text'}</p>
+        <p className="mt-1 text-[11px] text-slate-400">{channelName(t.channel)}</p>
+      </button>) : <p className="text-sm text-slate-500">No conversations yet. Webhooks must deliver events first.</p>}
+    </CardContent></Card>
+    <Card className="min-h-[420px]"><CardHeader><CardTitle>{selected ? (selected.senderName || selected.conversationId) : 'Select a conversation'}</CardTitle><CardDescription>{selected ? channelName(selected.channel) : 'Messages and replies appear here.'}</CardDescription></CardHeader><CardContent className="space-y-4">
+      {selected && canManage ? <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-slate-500">Assigned to</span><select className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm" value={selected.assignedTo || ''} onChange={(e) => onAssign(selected, e.target.value)}><option value="">Unassigned</option>{users.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</select></div> : null}
+      <div className="max-h-[360px] space-y-2 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3">
+        {messages.length ? messages.map((m: MetaInteraction) => <div key={m.name} className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${m.direction === 'Outbound' ? 'ml-auto bg-indigo-600 text-white' : 'bg-white text-slate-900 border border-slate-200'}`}><p className="whitespace-pre-wrap">{m.message_text || '(no text)'}</p><p className={`mt-1 text-[10px] ${m.direction === 'Outbound' ? 'text-indigo-100' : 'text-slate-400'}`}>{m.direction} · {m.status}</p></div>) : <p className="text-sm text-slate-500">No messages loaded.</p>}
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="reply">Reply</Label>
+        <textarea id="reply" className="min-h-24 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500" value={messageText} onChange={(e) => setMessageText(e.target.value)} placeholder="Type a reply..." />
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={onSend} disabled={!selected || !messageText.trim()}><Send className="size-4" />Send message</Button>
+          <Input className="max-w-[220px]" value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="Template name" />
+          <Button variant="outline" onClick={onTemplate} disabled={!selected || !templateName.trim()}>Send template</Button>
+        </div>
+        <p className="text-xs text-slate-500">WhatsApp templates require approved template names and appropriate channel type.</p>
+      </div>
+    </CardContent></Card>
+  </div>
+}
+
+function Leads({ leads, users, canManage, onCreate, onAssign }: { leads: MetaLeadEvent[]; users: MetaCompanyUser[]; canManage: boolean; onCreate: (id: string) => void; onAssign: (id: string, assignedTo: string) => void }) {
+  return <Card><CardHeader><CardTitle>Lead Ads events</CardTitle><CardDescription>Imported Lead Ads payloads from Meta webhooks. CRM Lead creation is audited in Frappe.</CardDescription></CardHeader><CardContent className="overflow-x-auto">
+    <table className="w-full text-sm"><thead><tr className="border-b border-slate-200 text-left text-slate-500"><th className="py-2 pr-3">Lead</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">CRM Lead</th><th className="py-2 pr-3">Assignee</th><th className="py-2 pr-3">Form/Campaign</th><th className="py-2">Action</th></tr></thead><tbody>
+      {leads.length ? leads.map((l) => <tr key={l.name} className="border-b border-slate-100 align-top"><td className="py-3 pr-3 font-medium text-slate-900">{l.meta_lead_id}<div className="text-xs text-slate-500">{l.name}</div></td><td className="py-3 pr-3"><Badge variant="outline">{l.status}</Badge></td><td className="py-3 pr-3">{l.crm_lead || '—'}</td><td className="py-3 pr-3">{canManage ? <select className="rounded-lg border border-slate-200 px-2 py-1 text-xs" value={l.assigned_to || ''} onChange={(e) => onAssign(l.name, e.target.value)}><option value="">Unassigned</option>{users.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</select> : (l.assigned_to || '—')}</td><td className="py-3 pr-3 text-xs text-slate-500">{l.form_id || '—'} / {l.campaign_id || '—'}</td><td className="py-3">{!l.crm_lead && canManage ? <Button size="sm" variant="outline" onClick={() => onCreate(l.name)}>Create/link CRM lead</Button> : <span className="text-xs text-slate-400">{l.crm_lead ? 'Linked' : 'Manager required'}</span>}</td></tr>) : <tr><td className="py-6 text-slate-500" colSpan={6}>No lead events yet.</td></tr>}
+    </tbody></table>
+  </CardContent></Card>
+}
+
+function Ads({ channels, value, onChange, insights, form, setForm, onLoad, onSave }: {
+  channels: MetaChannel[]; value: string; onChange: (value: string) => void; insights: MetaInsight[]; form: AdUpdateForm;
+  setForm: Dispatch<SetStateAction<AdUpdateForm>>; onLoad: () => void; onSave: () => void;
+}) {
+  return <Card><CardHeader><CardTitle>Ads & Insights</CardTitle><CardDescription>Read insights and apply audited status or budget changes to an ad object.</CardDescription></CardHeader><CardContent className="space-y-4">
+    <div className="flex flex-wrap gap-2">
+      <select className="rounded-lg border border-slate-200 px-3 py-2 text-sm" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Select ad account</option>{channels.map((c: MetaChannel) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+      <Button variant="outline" onClick={onLoad} disabled={!channels.length}>Load insights</Button>
+    </div>
+    {insights.length ? <pre className="max-h-72 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">{JSON.stringify(insights, null, 2)}</pre> : <p className="text-sm text-slate-500">No insights loaded.</p>}
+    <div className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
+      <Field label="Object ID" value={form.object_id} onChange={(v) => setForm({ ...form, object_id: v })} placeholder="Campaign, ad set, or ad ID" />
+      <div className="space-y-2"><Label>Object type</Label><select className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={form.object_type} onChange={(e) => setForm({ ...form, object_type: e.target.value })}><option value="campaign">Campaign</option><option value="adset">Ad set</option><option value="ad">Ad</option></select></div>
+      <div className="space-y-2"><Label>Status</Label><select className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option value="">No status change</option><option value="ACTIVE">Active</option><option value="PAUSED">Paused</option><option value="ARCHIVED">Archived</option></select></div>
+      <Field label="Daily budget (minor unit)" value={form.daily_budget} onChange={(v) => setForm({ ...form, daily_budget: v })} />
+      <Field label="Lifetime budget (minor unit)" value={form.lifetime_budget} onChange={(v) => setForm({ ...form, lifetime_budget: v })} />
+      <Field label="Reason" value={form.reason} onChange={(v) => setForm({ ...form, reason: v })} />
+      <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.checked })} />I confirm this audited ad change.</label>
+      <Button onClick={onSave} disabled={!form.confirm || !form.object_id.trim()}>Apply ad change</Button>
+    </div>
+  </CardContent></Card>
+}
+
+function Catalog({ channels, value, onChange, products, product, setProduct, onLoad, onSave }: {
+  channels: MetaChannel[]; value: string; onChange: (value: string) => void; products: MetaCatalogProduct[]; product: ProductForm;
+  setProduct: Dispatch<SetStateAction<ProductForm>>; onLoad: () => void; onSave: () => void;
+}) {
+  return <div className="grid gap-5 lg:grid-cols-2">
+    <Card><CardHeader><CardTitle>Catalog products</CardTitle><CardDescription>Read products from the connected catalog.</CardDescription></CardHeader><CardContent className="space-y-3">
+      <div className="flex flex-wrap gap-2"><select className="rounded-lg border border-slate-200 px-3 py-2 text-sm" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Select catalog</option>{channels.map((c: MetaChannel) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><Button variant="outline" onClick={onLoad} disabled={!channels.length}>Load products</Button></div>
+      <div className="max-h-[360px] overflow-auto rounded-lg border border-slate-200">
+        <table className="w-full text-sm"><thead><tr className="border-b border-slate-200 text-left text-slate-500"><th className="p-2">Name</th><th className="p-2">Retailer ID</th><th className="p-2">Price</th></tr></thead><tbody>
+          {products.length ? products.map((p: MetaCatalogProduct) => <tr key={p.id || p.retailer_id} className="border-b border-slate-100"><td className="p-2">{p.name || '—'}</td><td className="p-2 font-mono text-xs">{p.retailer_id || '—'}</td><td className="p-2">{p.price || '—'}</td></tr>) : <tr><td className="p-4 text-slate-500" colSpan={3}>No products loaded.</td></tr>}
+        </tbody></table>
+      </div>
+    </CardContent></Card>
+    <Card><CardHeader><CardTitle>Create/update product</CardTitle><CardDescription>Writes go to Frappe, which calls Meta Graph.</CardDescription></CardHeader><CardContent className="grid gap-3">
+      <Field label="Retailer ID" value={product.retailer_id} onChange={(v) => setProduct({ ...product, retailer_id: v })} />
+      <Field label="Name" value={product.name} onChange={(v) => setProduct({ ...product, name: v })} />
+      <Field label="Price (minor unit)" value={product.price} onChange={(v) => setProduct({ ...product, price: v })} />
+      <Field label="Currency" value={product.currency} onChange={(v) => setProduct({ ...product, currency: v })} />
+      <Field label="Image URL" value={product.image_url} onChange={(v) => setProduct({ ...product, image_url: v })} />
+      <Field label="Product URL" value={product.url} onChange={(v) => setProduct({ ...product, url: v })} />
+      <Field label="Reason" value={product.reason} onChange={(v) => setProduct({ ...product, reason: v })} />
+      <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={product.confirm} onChange={(e) => setProduct({ ...product, confirm: e.target.checked })} />I confirm this catalog change.</label>
+      <Button onClick={onSave} disabled={!product.confirm}>Save product</Button>
+    </CardContent></Card>
+  </div>
+}
+
+function Publish({ channels, value, onChange, form, setForm, onPublish }: {
+  channels: MetaChannel[]; value: string; onChange: (value: string) => void; form: PublishForm;
+  setForm: Dispatch<SetStateAction<PublishForm>>; onPublish: () => void;
+}) {
+  const selected = channels.find((c: MetaChannel) => c.id === (value || channels[0]?.id))
+  return <Card><CardHeader><CardTitle>Publish content</CardTitle><CardDescription>Publishes a Facebook Page post or Instagram media object through `workshop.api.crm_meta.publish_post`.</CardDescription></CardHeader><CardContent className="grid gap-3 max-w-2xl">
+    <div className="space-y-2"><Label>Channel</Label><select className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Select Page or Instagram account</option>{channels.map((c: MetaChannel) => <option key={c.id} value={c.id}>{c.type}: {c.name}</option>)}</select></div>
+    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">Selected type: {selected?.type || '—'}</div>
+    <div className="space-y-2"><Label>Message / caption</Label><textarea className="min-h-28 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value, caption: e.target.value })} /></div>
+    <Field label="Link URL (Facebook)" value={form.link} onChange={(v) => setForm({ ...form, link: v })} />
+    <Field label="Image URL" value={form.image_url} onChange={(v) => setForm({ ...form, image_url: v })} />
+    <Field label="Reason" value={form.reason} onChange={(v) => setForm({ ...form, reason: v })} />
+    <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.checked })} />I confirm this content should be published.</label>
+    <Button onClick={onPublish} disabled={!form.confirm || !channels.length}><Send className="size-4" />Publish</Button>
+  </CardContent></Card>
+}
+
+function Setup({ status, company, profile, setProfile, connection, setConnection, availableAssets, selectedAssets, setSelectedAssets, onSaveProfile, onSaveConnection, onWebhook, onDiscover, onImport, onSubscribe, onSyncHistory }: {
+  status: MetaIntegrationStatus | null; company: string; profile: ProfileForm; setProfile: Dispatch<SetStateAction<ProfileForm>>;
+  connection: ConnectionForm; setConnection: Dispatch<SetStateAction<ConnectionForm>>; availableAssets: MetaAssetOption[];
+  selectedAssets: Record<string, boolean>; setSelectedAssets: Dispatch<SetStateAction<Record<string, boolean>>>;
+  onSaveProfile: () => void; onSaveConnection: () => void; onWebhook: () => void; onDiscover: () => void; onImport: () => void;
+  onSubscribe: (channel: string) => void; onSyncHistory: (channel: string, kind: string) => void;
+}) {
+  return <div className="space-y-5">
+    <div className="grid gap-5 lg:grid-cols-2">
+      <Card><CardHeader><CardTitle>Shared app profile</CardTitle><CardDescription>Stored in Frappe `CW Meta App Profile`. Secrets are never returned to the browser.</CardDescription></CardHeader><CardContent className="grid gap-3">
+        <Field label="Profile name" value={profile.profileName} onChange={(v: string) => setProfile({ ...profile, profileName: v })} />
+        <Field label="App ID" value={profile.appId} onChange={(v: string) => setProfile({ ...profile, appId: v })} />
+        <Field label="Login configuration ID" value={profile.loginConfigurationId} onChange={(v: string) => setProfile({ ...profile, loginConfigurationId: v })} />
+        <Field label="Graph API version" value={profile.graphApiVersion} onChange={(v: string) => setProfile({ ...profile, graphApiVersion: v })} />
+        <Field label="App secret (write-only)" value={profile.appSecret} onChange={(v: string) => setProfile({ ...profile, appSecret: v })} type="password" />
+        <Button onClick={onSaveProfile}>Save app profile</Button>
+      </CardContent></Card>
+      <Card><CardHeader><CardTitle>Company connection</CardTitle><CardDescription>Company-scoped Meta connection for {company || 'selected company'}.</CardDescription></CardHeader><CardContent className="grid gap-3">
+        <Field label="Connection name" value={connection.name} onChange={(v: string) => setConnection({ ...connection, name: v })} placeholder="Meta · Company" />
+        <Field label="App ID (optional when using shared profile)" value={connection.appId} onChange={(v: string) => setConnection({ ...connection, appId: v })} />
+        <Field label="Login configuration ID" value={connection.loginConfigurationId} onChange={(v: string) => setConnection({ ...connection, loginConfigurationId: v })} />
+        <Field label="Graph API version" value={connection.graphApiVersion} onChange={(v: string) => setConnection({ ...connection, graphApiVersion: v })} />
+        <Field label="App secret (write-only)" value={connection.appSecret} onChange={(v: string) => setConnection({ ...connection, appSecret: v })} type="password" />
+        <Button onClick={onSaveConnection}>Save connection</Button>
+      </CardContent></Card>
+    </div>
+
+    <Card><CardHeader><CardTitle>Webhooks and assets</CardTitle><CardDescription>Lead Ads and inbox events need Meta webhook subscription/callback configuration.</CardDescription></CardHeader><CardContent className="space-y-4">
+      <div className="grid gap-2 text-sm">
+        <Row label="Callback URL" value={status?.callbackUrl || '—'} mono />
+        <Row label="Lead webhook URL" value={status?.leadWebhookUrl || '—'} mono />
+        <Row label="Last webhook event" value={status?.webhookHealth?.lastEventAt || 'No event recorded'} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={onWebhook}>Generate webhook verify token</Button>
+        <Button variant="outline" onClick={onDiscover}>Discover available assets</Button>
+        <Button variant="outline" onClick={onImport} disabled={!Object.values(selectedAssets).some(Boolean)}>Import selected assets</Button>
+      </div>
+      {availableAssets.length ? <div className="max-h-56 overflow-auto rounded-lg border border-slate-200 p-2">{availableAssets.map((a: MetaAssetOption) => <label key={`${a.type}-${a.id}`} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-slate-50"><input type="checkbox" checked={!!selectedAssets[a.id]} onChange={(e) => setSelectedAssets({ ...selectedAssets, [a.id]: e.target.checked })} /><span className="font-medium">{a.name || a.id}</span><span className="text-xs text-slate-500">{a.type}</span></label>)}</div> : <p className="text-sm text-slate-500">No discovered assets loaded.</p>}
+      <Separator />
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-slate-900">Connected channels</p>
+        {(status?.channels ?? []).map((c: MetaChannel) => <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><div><p className="font-medium text-slate-900">{c.name}</p><p className="text-xs text-slate-500">{c.type} · {c.status} · {c.externalId}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => onSubscribe(c.id)}>Subscribe</Button><Button size="sm" variant="outline" onClick={() => onSyncHistory(c.id, c.type === 'WhatsApp Business Account' ? 'chats' : 'posts')}>Sync history</Button></div></div>)}
+      </div>
+    </CardContent></Card>
+  </div>
+}
+
+function Field({ label, value, onChange, placeholder, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
+  return <div className="space-y-2"><Label>{label}</Label><Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} type={type} /></div>
+}

@@ -1,15 +1,15 @@
-# Meal Management UI — Authentication Implementation
+# MetaHub — Authentication Implementation
 
-**Project:** Continental Works meal management  
-**App path:** `/home/ahr/WORKPLACE/meal-management-ui`  
+**Project:** Continental Works MetaHub  
+**App path:** `/home/ahr/WORKPLACE/metahub`  
 **Stack:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4, shadcn/ui  
 **Backend:** Frappe custom app `workshop` / `workshop.api.auth.*`  
 **Status:** Implemented — auth + dashboard  
-**Scope:** Login, session restore, logout, route guard, CSRF bridge, ERP BFF utilities, post-login dashboard. Feature modules intentionally omitted.
+**Scope:** Login, session restore, logout, route guard, CSRF bridge, ERP BFF utilities, post-login dashboard, and Meta Business workspace.
 
 > This document describes the implemented cookie/CSRF design. `00-auth-erp-sso-doc.md` is an older JWT/refresh-token specification and is historical for this app.
 >
-> CRUD helpers for future feature modules are documented in `02-meal-management-ui-crud-utils.md`.
+> CRUD helpers for future feature modules are documented in `02-metahub-crud-utils.md`.
 >
 > The reusable mobile-first shell is documented in `03-app-shell-template.md`.
 

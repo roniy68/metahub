@@ -10,6 +10,8 @@ export type Role =
   | 'Parts'
   | 'Procurement'
   | 'Accounts'
+  | 'Meta Manager'
+  | 'Meta Agent'
 
 export type CWUserDto = {
   id: string
@@ -60,6 +62,27 @@ export type WorkshopNavigation = {
   shopIds: string[]
   capabilities: string[]
 }
+
+export type MetaCompany = { id: string; name: string; currency?: string }
+export type MetaChannel = {
+  id: string; name: string; company: string; connection?: string | null; branch?: string | null;
+  type: string; externalId: string; externalName?: string | null; enabled: boolean; status: string;
+  tokenConfigured?: boolean; tokenExpiresAt?: string | null; scopes?: string[]; pageId?: string | null;
+  instagramAccountId?: string | null; whatsappBusinessAccountId?: string | null; phoneNumberId?: string | null;
+  phoneNumber?: string | null; metaStatus?: string | null; qualityRating?: string | null; defaultAssignee?: string | null;
+}
+export type MetaConnection = { id: string; name: string; company: string; enabled: boolean; appConfigured?: boolean; appId?: string; loginConfigurationId?: string; graphApiVersion?: string; tokenConfigured?: boolean; status?: string; lastError?: string | null }
+export type MetaIntegrationStatus = {
+  companies: string[]; channels: MetaChannel[]; connections: MetaConnection[]; sharedApp?: { id:string; name:string; appId?:string; loginConfigurationId?:string; graphApiVersion?:string; configured?:boolean } | null;
+  oauthAvailable: boolean; authorizationConfigured?: boolean; appIdConfigured?: boolean; appSecretConfigured?: boolean; loginConfigurationConfigured?: boolean; webhookTokenConfigured?: boolean;
+  callbackUrl: string; leadWebhookUrl: string; oauthScopes?: string; grantedScopes?: string[]; capabilities?: Record<string, boolean>; missingCapabilities?: string[];
+  capabilitySetup?: Record<string,{label:string;permissions:string[];assets:string[];action:string}>; setupSteps?: Array<{id:string;label:string;ready:boolean;action:string;external?:boolean}>;
+  webhookHealth?: { callbackUrl:string; eventCount:number; lastEventAt:string|null; waitingForFirstEvent:boolean }; appConfigured: boolean;
+}
+export type MetaInteraction = { name:string; external_event_id?:string; channel:string; company:string; branch?:string; event_type:string; conversation_id?:string; direction?:string; content_type?:string; external_user_id?:string; sender_name?:string; sender_contact?:string; message_text?:string; crm_lead?:string; assigned_to?:string; status:string; received_at?:string }
+export type MetaConversationThread = { conversationId:string; channel?:string; company?:string; branch?:string; senderName?:string; senderContact?:string; lastMessage?:string; lastDirection?:string; contentType?:string; lastReceivedAt?:string; crmLead?:string; assignedTo?:string; status?:string; messageCount:number; latestInteraction?:string }
+export type MetaLeadEvent = { name:string; meta_lead_id:string; channel:string; company:string; branch?:string; form_id?:string; campaign_id?:string; adset_id?:string; ad_id?:string; assigned_to?:string; status:string; crm_lead?:string; error_message?:string; received_at?:string }
+export type MetaCompanyUser = { id: string; fullName: string; designation?: string; department?: string }
 
 export type ApiListResponse<T> = {
   data: T[]

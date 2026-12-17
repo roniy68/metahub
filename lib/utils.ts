@@ -6,7 +6,7 @@ export function safeNextPath(value?: string | null, fallback = "/"): string {
   return value
 }
 
-export function initials(name: string, fallback = "MM"): string {
+export function initials(name: string, fallback = "MH"): string {
   return (
     name
       .split(/\s+/)

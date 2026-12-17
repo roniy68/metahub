@@ -1,8 +1,8 @@
-# Meal Management UI
+# MetaHub
 
-Next.js 16 App Router auth starter for Continental Works meal operations. Mirrors `workshop-builder-ui` authentication and API utilities. UI uses Tailwind CSS v4 + shadcn/ui.
+Next.js 16 App Router workspace for Continental Works MetaHub. Mirrors `workshop-builder-ui` authentication and API utilities. UI uses Tailwind CSS v4 + shadcn/ui.
 
-Authentication plus a post-login dashboard are implemented. Sign-in lands on `/dashboard`; protected root redirects there. Add feature routes later.
+Authentication, a post-login dashboard, and the Meta Business workspace are implemented. Sign-in lands on `/dashboard`; protected root redirects there.
 
 ## Setup
 
@@ -93,13 +93,17 @@ await partsApi.create({ name: 'Oil filter' })
 
 Server Components / Actions use `createServerCrudResource()` from `lib/api/server-crud.ts`. Shared types and helpers live in `lib/api/crud-shared.ts`.
 
-Full docs: `docs/02-meal-management-ui-crud-utils.md`.
+Full docs: `docs/02-metahub-crud-utils.md`.
 
 ## App shell template
 
 All protected pages inherit `components/app-shell.tsx` from `app/(app)/layout.tsx`. It provides the workshop-style dark sidebar, mobile hamburger drawer, collapsible nav groups, dynamic breadcrumb, and profile menu with account/settings/sign-out actions.
 
 Add feature links only in `lib/navigation.ts`. Full docs: `docs/03-app-shell-template.md`.
+
+## Meta integration
+
+Meta Business setup, inbox, lead ads, ads, catalog, and publishing run through same-origin `/api/meta/*` routes backed by `workshop.api.crm_meta`. Full docs: `docs/04-meta-integration.md`.
 
 ## Styling
 

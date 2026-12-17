@@ -1,6 +1,6 @@
-# Meal Management UI — App Shell Template
+# MetaHub — App Shell Template
 
-**App path:** `/home/ahr/WORKPLACE/meal-management-ui`  
+**App path:** `/home/ahr/WORKPLACE/metahub`  
 **Status:** Implemented  
 **Scope:** Reusable mobile-first application shell: left sidebar, hamburger drawer, dynamic navbar, role-filtered navigation.  
 **Reference:** `workshop-builder-ui/src/components/AppShell.tsx` — behavior mirrored, styling ported to Tailwind + shadcn/ui.
@@ -130,13 +130,13 @@ The sticky navbar reads the active item from `NAV_GROUPS` via `usePathname()` an
 Example breadcrumb on `/dashboard#access`:
 
 ```text
-Meal Management  ›  Workspace  ›  Access
+MetaHub  ›  Workspace  ›  Access
 ```
 
 If the path is deeper than the matched link, `Details` is appended:
 
 ```text
-Meal Management  ›  Workspace  ›  Dashboard  ›  Details
+MetaHub  ›  Workspace  ›  Dashboard  ›  Details
 ```
 
 No per-page navbar prop is needed. Add the route to `NAV_GROUPS` and the breadcrumb updates.

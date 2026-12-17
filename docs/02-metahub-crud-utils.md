@@ -1,9 +1,9 @@
-# Meal Management UI — CRUD Utility Functions
+# MetaHub — CRUD Utility Functions
 
-**App path:** `/home/ahr/WORKPLACE/meal-management-ui`  
+**App path:** `/home/ahr/WORKPLACE/metahub`  
 **Status:** Implemented  
-**Scope:** Reusable CRUD helpers for future ERP-backed feature modules. No feature module is added yet.  
-**Related:** `01-meal-management-ui-auth.md`
+**Scope:** Reusable CRUD helpers for ERP-backed feature modules. The Meta Business workspace uses dedicated BFF routes instead of these CRUD factories.  
+**Related:** `01-metahub-auth.md`
 
 ---
 

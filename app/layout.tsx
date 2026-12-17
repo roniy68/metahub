@@ -13,10 +13,10 @@ const jakarta = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Meal Management',
-    template: '%s · Meal Management',
+    default: 'MetaHub',
+    template: '%s · MetaHub',
   },
-  description: 'Continental Works meal operations workspace.',
+  description: 'MetaHub business operations workspace.',
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

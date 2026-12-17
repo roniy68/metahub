@@ -29,7 +29,7 @@ async function handler(request: NextRequest, context: RouteContext) {
     }
 
     const targetPath = `/${path.join('/')}${request.nextUrl.search}`
-    if (!targetPath.startsWith('/api/') || targetPath.startsWith('/api/auth/') || targetPath.startsWith('/api/upload')) {
+    if (!targetPath.startsWith('/api/') || targetPath.startsWith('/api/auth/') || targetPath.startsWith('/api/upload') || targetPath.startsWith('/api/meta/')) {
       return NextResponse.json({ error: 'Forbidden path' }, { status: 403 })
     }
 
