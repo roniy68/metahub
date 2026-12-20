@@ -57,12 +57,16 @@ export async function proxyErpJson<T = unknown>(
         ).toString()}`
       : erpPath
 
+    const forwardedHost = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? ''
+    const forwardedProto = request.headers.get('x-forwarded-proto') ?? request.nextUrl.protocol.replace(':', '')
+    const appOrigin = forwardedHost ? `${forwardedProto}://${forwardedHost}` : ''
     const upstream = await frappeFetch(url, {
       method,
       cookieHeader,
       headers: {
         ...(company ? { [COMPANY_HEADER]: company } : {}),
         ...(csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
+        ...(appOrigin ? { 'X-CW-App-Origin': appOrigin } : {}),
       },
       ...(method !== 'GET' ? { body: payload } : {}),
     })

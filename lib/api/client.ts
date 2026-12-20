@@ -26,6 +26,28 @@ function emitError(message: string) {
   window.dispatchEvent(new CustomEvent('cw:api-error-toast', { detail: { message } }))
 }
 
+export class ApiRequestError extends Error {
+  status: number
+  code?: string
+  fields: Record<string, string>
+
+  constructor(message: string, status = 502, code?: string, fields: Record<string, string> = {}) {
+    super(message)
+    this.name = 'ApiRequestError'
+    this.status = status
+    this.code = code
+    this.fields = fields
+  }
+}
+
+export function getApiErrorCode(error: unknown): string | undefined {
+  return error instanceof ApiRequestError ? error.code : undefined
+}
+
+export function getApiErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Request failed'
+}
+
 export async function getCsrfToken(): Promise<string> {
   if (csrfTokenCache) return csrfTokenCache
 
@@ -86,13 +108,13 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     })
 
     const payload = (await response.json().catch(() => null)) as
-      | { message?: T; error?: string }
+      | { message?: T; error?: string; code?: string; fields?: Record<string, string> }
       | null
 
     if (!response.ok) {
       const message = payload?.error ?? `Request failed (${response.status})`
       emitError(message)
-      throw new Error(message)
+      throw new ApiRequestError(message, response.status, payload?.code, payload?.fields)
     }
 
     if (!payload || !('message' in payload)) {

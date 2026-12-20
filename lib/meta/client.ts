@@ -1,7 +1,7 @@
 'use client'
 
 import { apiRequest, buildQuery } from '@/lib/api/client'
-import type { MetaCompanyUser, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent } from '@/lib/types'
+import type { MetaCompanyUser, MetaConnectStart, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll } from '@/lib/types'
 
 type Query = Record<string, string | number | boolean | null | undefined>
 type Body = Record<string, unknown>
@@ -23,6 +23,8 @@ export const metaApi = {
   saveConnection: (data: Body) => post<unknown>('/api/meta/connection', data),
   saveAppProfile: (data: Body) => post<unknown>('/api/meta/app-profile', data),
   oauthStart: (data: Body) => post<{ url?: string }>('/api/meta/oauth/start', data),
+  connectStart: (data: Body) => post<MetaConnectStart>('/api/meta/connect/start', data),
+  loadAll: (params: Query) => get<MetaLoadAll>('/api/meta/load-all', params),
   ensureWebhookToken: (data: Body) => post<{ callbackUrl?: string; verifyToken?: string }>('/api/meta/webhook-token', data),
   availableAssets: (company?: string, connection?: string) => get<{ assets?: MetaAssetOption[] }>('/api/meta/assets/available', { company, connection }),
   importAssets: (data: Body) => post<unknown>('/api/meta/assets/import', data),

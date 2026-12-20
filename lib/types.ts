@@ -83,6 +83,22 @@ export type MetaInteraction = { name:string; external_event_id?:string; channel:
 export type MetaConversationThread = { conversationId:string; channel?:string; company?:string; branch?:string; senderName?:string; senderContact?:string; lastMessage?:string; lastDirection?:string; contentType?:string; lastReceivedAt?:string; crmLead?:string; assignedTo?:string; status?:string; messageCount:number; latestInteraction?:string }
 export type MetaLeadEvent = { name:string; meta_lead_id:string; channel:string; company:string; branch?:string; form_id?:string; campaign_id?:string; adset_id?:string; ad_id?:string; assigned_to?:string; status:string; crm_lead?:string; error_message?:string; received_at?:string }
 export type MetaCompanyUser = { id: string; fullName: string; designation?: string; department?: string }
+export type MetaConnectionSummary = MetaConnection & { channelCount: number }
+export type MetaLoadAll = {
+  company: string
+  status: MetaIntegrationStatus
+  connections: MetaConnectionSummary[]
+  channels: MetaChannel[]
+  inbox: {
+    threads: MetaConversationThread[]
+    threadTotal: number
+    leads: MetaLeadEvent[]
+    leadTotal: number
+  }
+  webhook: { callbackUrl?: string; eventCount?: number; lastEventAt?: string | null; waitingForFirstEvent?: boolean }
+  backfill: { attempted: number; imported: number; skipped: number } | null
+}
+export type MetaConnectStart = { url: string; stateExpiresIn: number; redirectUri: string; connection: { id: string; name: string; company: string; status: string } }
 
 export type ApiListResponse<T> = {
   data: T[]

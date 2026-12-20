@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
 import { setCompanyContext } from '@/lib/api/client'
-import type { MetaChannel, MetaCompanyUser, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, SessionUser } from '@/lib/types'
+import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, SessionUser } from '@/lib/types'
 
 type Tab = 'overview' | 'inbox' | 'leads' | 'ads' | 'catalog' | 'publish' | 'setup'
 type PublishForm = { message: string; link: string; image_url: string; caption: string; reason: string; confirm: boolean }
@@ -64,6 +64,8 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   const [product, setProduct] = useState<ProductForm>({ retailer_id: '', name: '', price: '', currency: 'BDT', availability: 'in stock', image_url: '', url: '', reason: 'Catalog sync', confirm: false })
   const [profile, setProfile] = useState<ProfileForm>({ profileName: 'Shared Meta App', appId: '', loginConfigurationId: '', graphApiVersion: 'v24.0', appSecret: '', notes: '' })
   const [connection, setConnection] = useState<ConnectionForm>({ name: '', appId: '', loginConfigurationId: '', graphApiVersion: 'v24.0', appSecret: '', webhookVerifyToken: '', notes: '' })
+  const [accountName, setAccountName] = useState('')
+  const [loaded, setLoaded] = useState<MetaLoadAll | null>(null)
 
   const companyOptions = useMemo(() => {
     const ids = status?.companies?.length ? status.companies : user.shopIds
@@ -109,6 +111,44 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
   useEffect(() => { void load(company) }, [company])
+
+  useEffect(() => {
+    if (search.get('connected') === null) return
+    const callbackNotice = search.get('notice')
+    const callbackCompany = search.get('company') || company
+    const params = new URLSearchParams(search.toString())
+    for (const key of ['connected', 'notice', 'connection']) params.delete(key)
+    if (callbackCompany) params.set('company', callbackCompany)
+    router.replace(`${pathname}?${params.toString()}`)
+    startBusy(async () => {
+      setError(null)
+      try {
+        const result = await metaApi.loadAll({ company: callbackCompany || undefined, backfill: 1 })
+        setLoaded(result)
+        if (callbackCompany) {
+          setCompany(callbackCompany)
+          setCompanyContext(callbackCompany)
+        }
+        setNotice(callbackNotice || 'Facebook connected. All Meta assets, conversations, and leads are loaded.')
+        await load(callbackCompany)
+      } catch (e) { setError(err(e)) }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function connectAccount(connectionId?: string) {
+    run(async () => {
+      if (!company) throw new Error('Select a company first')
+      const result = await metaApi.connectStart({
+        company,
+        connection: connectionId,
+        name: connectionId ? undefined : accountName || undefined,
+        return_to: window.location.origin,
+      })
+      if (result?.url) window.location.assign(result.url)
+      else setNotice('OAuth URL was not returned by the backend.')
+    })
+  }
 
   async function loadThread(thread: MetaConversationThread) {
     setSelectedThread(thread)
@@ -167,11 +207,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         <Metric title="Webhook" value={status?.webhookHealth?.waitingForFirstEvent ? 'Waiting' : status?.webhookHealth ? 'Active' : 'Unknown'} hint={status?.webhookHealth?.lastEventAt ? `Last: ${status.webhookHealth.lastEventAt}` : 'No event recorded'} icon={Webhook} />
       </div>
 
-      {tab === 'overview' ? <Overview status={status} isManager={isManager} onConnect={() => run(async () => {
-        const r = await metaApi.oauthStart({ company, connection: status?.connections?.[0]?.id })
-        if (r?.url) window.location.assign(r.url)
-        else setNotice('OAuth URL was not returned by the backend.')
-      })} onSync={() => run(async () => { await metaApi.syncAssets({ company }); setNotice('Assets synced.'); await load() })} /> : null}
+      {tab === 'overview' ? <Overview status={status} connections={status?.connections ?? []} accountName={accountName} setAccountName={setAccountName} loaded={loaded} isManager={isManager} onConnect={() => connectAccount()} onReconnect={(id: string) => connectAccount(id)} onSync={() => run(async () => { await metaApi.syncAssets({ company }); setNotice('Assets synced.'); await load() })} /> : null}
 
       {tab === 'inbox' ? <Inbox threads={threads} selected={selectedThread} messages={messages} messageText={messageText} setMessageText={setMessageText} templateName={templateName} setTemplateName={setTemplateName} channels={channels} users={users} canManage={isManager} onAssign={(thread: MetaConversationThread, assignedTo: string) => run(async () => { await metaApi.assignConversation({ conversation_id: thread.conversationId, assigned_to: assignedTo, company: thread.company || company }); setNotice('Conversation assignment updated.'); await load(); await loadThread(thread) })} onSelect={(t: MetaConversationThread) => void loadThread(t)} onSend={() => run(async () => {
         if (!selectedThread?.channel || !selectedThread.conversationId) throw new Error('Select a conversation')
@@ -224,19 +260,35 @@ function Metric({ title, value, hint, icon: Icon }: { title: string; value: stri
   return <Card><CardContent className="flex items-start justify-between gap-3 p-5"><div><p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{title}</p><p className="mt-2 text-2xl font-extrabold text-slate-950">{value}</p><p className="mt-1 text-xs text-slate-500">{hint}</p></div><div className="rounded-xl bg-indigo-50 p-2 text-indigo-600"><Icon className="size-5" /></div></CardContent></Card>
 }
 
-function Overview({ status, isManager, onConnect, onSync }: { status: MetaIntegrationStatus | null; isManager: boolean; onConnect: () => void; onSync: () => void }) {
+function Overview({ status, connections, accountName, setAccountName, loaded, isManager, onConnect, onReconnect, onSync }: {
+  status: MetaIntegrationStatus | null; connections: Array<MetaConnectionSummary | MetaConnection>; accountName: string;
+  setAccountName: Dispatch<SetStateAction<string>>; loaded: MetaLoadAll | null; isManager: boolean;
+  onConnect: () => void; onReconnect: (id: string) => void; onSync: () => void;
+}) {
   return <div className="grid gap-5 lg:grid-cols-2">
+    <Card><CardHeader><CardTitle>Connected Facebook accounts</CardTitle><CardDescription>Add multiple Meta accounts for this company. All assets are loaded together.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">
+      {connections.length ? connections.map((c) => <div key={c.id || c.name} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
+        <div><p className="font-semibold text-slate-900">{c.name}</p><p className="text-xs text-slate-500">{'channelCount' in c ? c.channelCount : 0} assets · {c.tokenConfigured ? 'authorized' : 'awaiting authorization'}</p></div>
+        <div className="flex items-center gap-2"><Badge variant="outline">{c.status || 'Pending'}</Badge>{isManager ? <Button size="sm" variant="outline" onClick={() => onReconnect(c.id)}>Reconnect</Button> : null}</div>
+      </div>) : <p className="text-slate-500">No Meta accounts connected yet.</p>}
+      {isManager ? <div className="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
+        <div className="min-w-52 flex-1 space-y-1"><Label htmlFor="account-name">New account name</Label><Input id="account-name" value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="e.g. Facebook · Main page" /></div>
+        <Button onClick={onConnect}><Link2 className="size-4" />Connect Facebook</Button>
+      </div> : null}
+      {loaded?.backfill ? <p className="text-xs text-slate-500">Last load: {loaded.backfill.imported} messages imported from {loaded.backfill.attempted} channels ({loaded.backfill.skipped} skipped).</p> : null}
+    </CardContent></Card>
     <Card><CardHeader><CardTitle>Connection status</CardTitle><CardDescription>OAuth and asset readiness from Frappe.</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">
       <Row label="OAuth available" value={status?.oauthAvailable ? 'Yes' : 'No'} />
       <Row label="Authorization" value={status?.authorizationConfigured ? 'Configured' : 'Missing'} />
+      <Row label="Channels" value={String(status?.channels?.length ?? 0)} />
+      <Row label="Threads / leads" value={`${loaded?.inbox?.threadTotal ?? 0} / ${loaded?.inbox?.leadTotal ?? 0}`} />
       <Row label="Callback URL" value={status?.callbackUrl || '—'} mono />
       <Row label="Webhook URL" value={status?.leadWebhookUrl || '—'} mono />
       <div className="flex flex-wrap gap-2 pt-2">
-        {isManager ? <Button onClick={onConnect}><Link2 className="size-4" />Connect Meta</Button> : null}
         {isManager ? <Button variant="outline" onClick={onSync}><RefreshCw className="size-4" />Sync assets</Button> : null}
       </div>
     </CardContent></Card>
-    <Card><CardHeader><CardTitle>Capabilities</CardTitle><CardDescription>Granted scopes and asset availability.</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-2">
+    <Card className="lg:col-span-2"><CardHeader><CardTitle>Capabilities</CardTitle><CardDescription>Granted scopes and asset availability.</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-2">
       {Object.entries(status?.capabilities ?? {}).length ? Object.entries(status?.capabilities ?? {}).map(([k, v]) => <Badge key={k} variant={v ? 'secondary' : 'outline'} className={v ? 'bg-emerald-50 text-emerald-700' : ''}>{k}: {v ? 'ready' : 'missing'}</Badge>) : <p className="text-sm text-slate-500">No capability data yet.</p>}
     </CardContent></Card>
   </div>
