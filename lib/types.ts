@@ -100,6 +100,44 @@ export type MetaLoadAll = {
 }
 export type MetaConnectStart = { url: string; stateExpiresIn: number; redirectUri: string; connection: { id: string; name: string; company: string; status: string } }
 
+export type MetaContact = {
+  id: string; contactKey: string; company: string; channel: string; branch?: string | null;
+  externalUserId?: string | null; displayName?: string | null; phone?: string | null; email?: string | null;
+  locale?: string | null; avatarUrl?: string | null; consentStatus: string; tags: string[];
+  crmLead?: string | null; crmCustomer?: string | null; firstSeenAt?: string | null; lastSeenAt?: string | null; notes?: string | null;
+}
+
+export type MetaMessage = {
+  id: string; externalMessageId: string; company: string; conversation: string; channel: string;
+  direction: string; messageType: string; text?: string | null; templateName?: string | null; languageCode?: string | null;
+  components?: unknown[] | null; mediaUrl?: string | null; status: string; errorMessage?: string | null;
+  campaign?: string | null; sentAt?: string | null;
+}
+
+export type MetaConversation = {
+  id: string; conversationKey: string; company: string; channel: string; channelType?: string | null;
+  contact?: string | MetaContact | null; externalConversationId?: string | null; status: string; priority: string;
+  assignedTo?: string | null; tags: string[]; unreadCount: number; slaDueAt?: string | null;
+  lastMessageAt?: string | null; lastMessage?: string | null; createdAt?: string | null;
+  messages?: ApiListResponse<MetaMessage>;
+}
+
+export type MetaWebhookEvent = {
+  id: string; eventHash: string; company?: string | null; object?: string | null; entryId?: string | null;
+  eventType?: string | null; status: string; attempts: number; accepted: number; errorMessage?: string | null;
+  payload?: Record<string, unknown> | null; receivedAt?: string | null; processedAt?: string | null;
+}
+
+export type MetaAutomationRule = {
+  id: string; name: string; company: string; enabled: boolean; trigger: string; channel?: string | null; channelType?: string | null;
+  keyword?: string | null; replyText?: string | null; templateName?: string | null; languageCode?: string | null; assignTo?: string | null; tag?: string | null;
+}
+
+export type MetaBroadcast = {
+  id: string; name: string; company: string; channel: string; status: string; audienceTag?: string | null;
+  templateName?: string | null; languageCode?: string | null; message?: string | null; scheduledAt?: string | null; sentCount?: number; lastError?: string | null;
+}
+
 export type ApiListResponse<T> = {
   data: T[]
   meta: {

@@ -3,8 +3,11 @@ import {
   Globe,
   KeyRound,
   LayoutDashboard,
+  Megaphone,
   MessageSquare,
   ShieldCheck,
+  Users,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import { hasRole } from '@/lib/auth/roles'
@@ -66,6 +69,30 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Inbox',
         href: '/meta/inbox',
         icon: MessageSquare,
+        roles: META_ROLES,
+      },
+      {
+        label: 'Contacts',
+        href: '/meta/contacts',
+        icon: Users,
+        roles: META_ROLES,
+      },
+      {
+        label: 'Automations',
+        href: '/meta/automations',
+        icon: Workflow,
+        roles: META_ROLES,
+      },
+      {
+        label: 'Broadcasts',
+        href: '/meta/broadcasts',
+        icon: Megaphone,
+        roles: META_ROLES,
+      },
+      {
+        label: 'Webhooks',
+        href: '/meta/webhooks',
+        icon: ShieldCheck,
         roles: META_ROLES,
       },
       {

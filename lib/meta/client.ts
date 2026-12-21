@@ -1,7 +1,22 @@
 'use client'
 
 import { apiRequest, buildQuery } from '@/lib/api/client'
-import type { MetaCompanyUser, MetaConnectStart, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll } from '@/lib/types'
+import type {
+  ApiListResponse,
+  MetaAutomationRule,
+  MetaBroadcast,
+  MetaCompanyUser,
+  MetaConnectStart,
+  MetaContact,
+  MetaConversation,
+  MetaConversationThread,
+  MetaIntegrationStatus,
+  MetaInteraction,
+  MetaLeadEvent,
+  MetaLoadAll,
+  MetaMessage,
+  MetaWebhookEvent,
+} from '@/lib/types'
 
 type Query = Record<string, string | number | boolean | null | undefined>
 type Body = Record<string, unknown>
@@ -46,4 +61,22 @@ export const metaApi = {
   updateAdObject: (data: Body) => post<unknown>('/api/meta/ads/update', data),
   saveCatalogProduct: (data: Body) => post<unknown>('/api/meta/catalog/save', data),
   publishPost: (data: Body) => post<unknown>('/api/meta/publish', data),
+
+  inboxContacts: (params: Query) => get<ApiListResponse<MetaContact>>('/api/meta/inbox/contacts', params),
+  saveContact: (data: Body) => post<MetaContact>('/api/meta/inbox/contacts/save', data),
+  setContactTags: (data: Body) => post<{ id: string; tags: string[] }>('/api/meta/inbox/contacts/tags', data),
+  inboxConversations: (params: Query) => get<ApiListResponse<MetaConversation>>('/api/meta/inbox/conversations', params),
+  inboxConversation: (params: Query) => get<MetaConversation & { messages: ApiListResponse<MetaMessage> }>('/api/meta/inbox/conversations/detail', params),
+  assignInboxConversation: (data: Body) => post<{ id: string; assignedTo?: string | null }>('/api/meta/inbox/conversations/assign', data),
+  setConversationStatus: (data: Body) => post<{ id: string; status: string }>('/api/meta/inbox/conversations/status', data),
+  sendInboxMessage: (data: Body) => post<{ sent: boolean; message: string; response?: unknown }>('/api/meta/inbox/messages/send', data),
+
+  webhookEvents: (params: Query) => get<ApiListResponse<MetaWebhookEvent>>('/api/meta/events', params),
+  retryWebhookEvent: (data: Body) => post<{ id: string; retried: boolean; accepted: number; status: string }>('/api/meta/events/retry', data),
+
+  automations: (params: Query) => get<ApiListResponse<MetaAutomationRule>>('/api/meta/automations', params),
+  saveAutomation: (data: Body) => post<MetaAutomationRule>('/api/meta/automations/save', data),
+  broadcasts: (params: Query) => get<ApiListResponse<MetaBroadcast>>('/api/meta/broadcasts', params),
+  saveBroadcast: (data: Body) => post<MetaBroadcast>('/api/meta/broadcasts/save', data),
+  dispatchBroadcast: (data: Body) => post<{ id: string; audienceCount: number; dryRun: boolean; delivery: string; note: string; sample?: Array<Record<string, unknown>>; status?: string }>('/api/meta/broadcasts/dispatch', data),
 }
