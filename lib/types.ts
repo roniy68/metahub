@@ -12,6 +12,8 @@ export type Role =
   | 'Accounts'
   | 'Meta Manager'
   | 'Meta Agent'
+  | 'Meta Content'
+  | 'Meta Analyst'
 
 export type CWUserDto = {
   id: string
@@ -191,6 +193,44 @@ export type MetaCallInitiateResult = { call_id?: string; status?: string }
 export type MetaBroadcast = {
   id: string; name: string; company: string; channel: string; status: string; audienceTag?: string | null;
   templateName?: string | null; languageCode?: string | null; message?: string | null; scheduledAt?: string | null; sentCount?: number; lastError?: string | null;
+}
+
+/** In-app notification row from `workshop.api.meta_notifications.list`. */
+export type MetaNotification = {
+  name: string
+  title: string
+  body?: string | null
+  kind?: string | null
+  read?: boolean | number
+  created_at?: string | null
+}
+
+export type MetaNotificationList = ApiListResponse<MetaNotification>
+
+/** Team analytics payload from `workshop.api.meta_team.analytics`. Backend may return nulls early. */
+export type MetaTeamAnalytics = {
+  sla?: {
+    open_conversations?: number | null
+    unassigned?: number | null
+    avg_first_response_seconds?: number | null
+    breaches_24h?: number | null
+  } | null
+  funnel?: {
+    by_stage?: Array<{ stage: string; count: number }> | null
+    total?: number | null
+    conversion_rate?: number | null
+  } | null
+  roi?: {
+    broadcasts_sent?: number | null
+    broadcasts_failed?: number | null
+    automation_triggers?: number | null
+    templates_pending?: number | null
+  } | null
+  calls?: {
+    inbound?: number | null
+    outbound?: number | null
+    missed?: number | null
+  } | null
 }
 
 export type ApiListResponse<T> = {

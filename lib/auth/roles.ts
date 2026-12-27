@@ -25,6 +25,8 @@ const RULES: Array<[Role, string[]]> = [
   ['Accounts', ['Accounts', 'Accounts User', 'Accounts Manager', 'CW Accounts']],
   ['Meta Manager', ['Meta Manager', 'CRM Manager', 'Sales Manager', 'Marketing Manager']],
   ['Meta Agent', ['Meta Agent', 'CRM User', 'Sales User', 'Marketing User', 'WhatsApp User', 'Customer Service', 'Telephony User', 'Telephony Manager']],
+  ['Meta Content', ['Meta Content', 'CW Meta Content', 'Content Manager']],
+  ['Meta Analyst', ['Meta Analyst', 'CW Meta Analyst', 'Meta Reporting']],
 ]
 
 export function normalizeRoles(rawRoleIds: string[], capabilities: string[] = []): Role[] {

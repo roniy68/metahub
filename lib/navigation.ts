@@ -43,9 +43,15 @@ export const ALL_ROLES: Role[] = [
   'Accounts',
   'Meta Manager',
   'Meta Agent',
+  'Meta Content',
+  'Meta Analyst',
 ]
 
+/** Conversation surfaces (inbox/contacts) stay Manager/Agent only. */
 export const META_ROLES: Role[] = ['Meta Manager', 'Meta Agent']
+
+/** Read-only dashboard surfaces: Manager/Agent plus Meta Analyst. */
+export const META_ANALYST_ROLES: Role[] = [...META_ROLES, 'Meta Analyst']
 
 /**
  * Template navigation. Add groups/items here as feature routes land.
@@ -66,7 +72,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'MetaHub',
         href: '/meta',
         icon: Globe,
-        roles: META_ROLES,
+        roles: [...META_ROLES, 'Meta Content', 'Meta Analyst'],
       },
       {
         label: 'Inbox',
@@ -78,7 +84,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Calls',
         href: '/meta/calls',
         icon: Phone,
-        roles: META_ROLES,
+        roles: META_ANALYST_ROLES,
       },
       {
         label: 'Contacts',
@@ -90,7 +96,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Leads',
         href: '/meta/leads',
         icon: Target,
-        roles: META_ROLES,
+        roles: META_ANALYST_ROLES,
       },
       {
         label: 'Automations',

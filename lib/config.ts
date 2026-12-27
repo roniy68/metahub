@@ -82,4 +82,8 @@ export const ERP_METHODS = {
   metaConfigurationStatus: '/api/method/workshop.api.communications.meta_configuration_status',
   metaListCalls: '/api/method/workshop.api.meta_calls.list_calls',
   metaInitiateCall: '/api/method/workshop.api.meta_calls.initiate_call',
+  metaNotifications: '/api/method/workshop.api.meta_notifications.list',
+  metaNotificationMarkRead: '/api/method/workshop.api.meta_notifications.mark_read',
+  metaNotificationMarkAllRead: '/api/method/workshop.api.meta_notifications.mark_all_read',
+  metaTeamAnalytics: '/api/method/workshop.api.meta_team.analytics',
 } as const

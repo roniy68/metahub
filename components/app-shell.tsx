@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { LogoutButton } from '@/components/auth/logout-button'
+import { NotificationBell } from '@/components/meta/notification-bell'
 import { ProfileMenu } from '@/components/profile-menu'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -90,6 +91,12 @@ export function AppShell({
     activeItem && pathname !== hrefPath(activeItem.href),
   )
   const userInitials = initials(user.name)
+  // The notification BFF routes are Meta-role guarded; only render the bell for
+  // sessions that can actually reach them (elevated flags bypass role checks).
+  const canViewNotifications =
+    user.isAdministrator ||
+    user.isWorkshopAdmin ||
+    user.roles.some((role) => role.startsWith('Meta'))
 
   function toggleSection(label: string) {
     setCollapsedSections((current) => ({ ...current, [label]: !current[label] }))
@@ -294,6 +301,9 @@ export function AppShell({
           MetaHub
         </Link>
         <div className="ml-auto flex items-center">
+          {canViewNotifications ? (
+            <NotificationBell triggerClassName="text-slate-300 hover:bg-white/10 hover:text-white" />
+          ) : null}
           <ProfileMenu
             user={user}
             collapsed={collapsed}
@@ -382,6 +392,9 @@ export function AppShell({
             <Badge className="hidden bg-emerald-50 text-emerald-700 sm:inline-flex">
               Session active
             </Badge>
+            {canViewNotifications ? (
+              <NotificationBell />
+            ) : null}
             <ProfileMenu
               user={user}
               collapsed={collapsed}

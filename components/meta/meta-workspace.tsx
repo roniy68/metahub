@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
+import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
 import { setCompanyContext } from '@/lib/api/client'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, SessionUser } from '@/lib/types'
 
@@ -20,13 +21,14 @@ type ProfileForm = { profileName: string; appId: string; loginConfigurationId: s
 type ConnectionForm = { name: string; appId: string; loginConfigurationId: string; graphApiVersion: string; appSecret: string; webhookVerifyToken: string; notes: string }
 type AdUpdateForm = { object_id: string; object_type: string; status: string; daily_budget: string; lifetime_budget: string; reason: string; confirm: boolean }
 
-const TABS: Array<{ id: Tab; label: string; icon: LucideIcon; manager?: boolean }> = [
-  { id: 'overview', label: 'Overview', icon: CheckCircle2, manager: true },
+/** Tab access flags: `manager` = Manager only, `content` = Manager + Meta Content, `analyst` = Manager + Meta Analyst. */
+const TABS: Array<{ id: Tab; label: string; icon: LucideIcon; manager?: boolean; content?: boolean; analyst?: boolean }> = [
+  { id: 'overview', label: 'Overview', icon: CheckCircle2, analyst: true },
   { id: 'inbox', label: 'Inbox', icon: MessageSquare },
   { id: 'leads', label: 'Lead Ads', icon: Globe },
-  { id: 'ads', label: 'Ads & Insights', icon: Megaphone, manager: true },
-  { id: 'catalog', label: 'Catalog', icon: ShoppingBag, manager: true },
-  { id: 'publish', label: 'Publish', icon: Send, manager: true },
+  { id: 'ads', label: 'Ads & Insights', icon: Megaphone, content: true },
+  { id: 'catalog', label: 'Catalog', icon: ShoppingBag, content: true },
+  { id: 'publish', label: 'Publish', icon: Send, content: true },
   { id: 'setup', label: 'Setup', icon: Webhook, manager: true },
 ]
 
@@ -37,7 +39,14 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   const pathname = usePathname()
   const search = useSearchParams()
   const isManager = user.isAdministrator || user.isWorkshopAdmin || user.roles.includes('Meta Manager')
-  const visibleTabs = TABS.filter((item) => !item.manager || isManager)
+  const isContent = user.isAdministrator || user.isWorkshopAdmin || user.roles.includes('Meta Content')
+  const isAnalyst = user.isAdministrator || user.isWorkshopAdmin || user.roles.includes('Meta Analyst')
+  const visibleTabs = TABS.filter(
+    (item) =>
+      (!item.manager || isManager) &&
+      (!item.content || isManager || isContent) &&
+      (!item.analyst || isManager || isAnalyst),
+  )
   const tab = (visibleTabs.find((item) => item.id === search.get('tab'))?.id ?? visibleTabs[0]?.id ?? 'inbox') as Tab
   const [company, setCompany] = useState(search.get('company') || '')
   const [status, setStatus] = useState<MetaIntegrationStatus | null>(null)
@@ -82,7 +91,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   async function load(nextCompany = company) {
     setLoading(true); setError(null)
     try {
-      const s = isManager ? await metaApi.status(nextCompany || undefined).catch((e) => { setError(err(e)); return null }) : null
+      const s = isManager || isContent ? await metaApi.status(nextCompany || undefined).catch((e) => { setError(err(e)); return null }) : null
       setStatus(s)
       const resolved = nextCompany || s?.companies?.[0] || user.shopIds[0] || ''
       if (resolved && resolved !== company) setCompany(resolved)
@@ -207,6 +216,8 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         <Metric title="Webhook" value={status?.webhookHealth?.waitingForFirstEvent ? 'Waiting' : status?.webhookHealth ? 'Active' : 'Unknown'} hint={status?.webhookHealth?.lastEventAt ? `Last: ${status.webhookHealth.lastEventAt}` : 'No event recorded'} icon={Webhook} />
       </div>
 
+      {tab === 'overview' ? <TeamAnalyticsPanels company={company} /> : null}
+
       {tab === 'overview' ? <Overview status={status} connections={status?.connections ?? []} accountName={accountName} setAccountName={setAccountName} loaded={loaded} isManager={isManager} onConnect={() => connectAccount()} onReconnect={(id: string) => connectAccount(id)} onSync={() => run(async () => { await metaApi.syncAssets({ company }); setNotice('Assets synced.'); await load() })} /> : null}
 
       {tab === 'inbox' ? <Inbox threads={threads} selected={selectedThread} messages={messages} messageText={messageText} setMessageText={setMessageText} templateName={templateName} setTemplateName={setTemplateName} channels={channels} users={users} canManage={isManager} onAssign={(thread: MetaConversationThread, assignedTo: string) => run(async () => { await metaApi.assignConversation({ conversation_id: thread.conversationId, assigned_to: assignedTo, company: thread.company || company }); setNotice('Conversation assignment updated.'); await load(); await loadThread(thread) })} onSelect={(t: MetaConversationThread) => void loadThread(t)} onSend={() => run(async () => {
@@ -237,7 +248,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         await metaApi.saveCatalogProduct({ channel: ch, ...product, price: product.price ? Number(product.price) : undefined }); setNotice('Catalog product saved.'); await load()
       })} /> : null}
 
-      {tab === 'publish' && isManager ? <Publish channels={[...pages, ...instagrams]} value={publishChannel} onChange={setPublishChannel} form={publish} setForm={setPublish} onPublish={() => run(async () => {
+      {tab === 'publish' && (isManager || isContent) ? <Publish channels={[...pages, ...instagrams]} value={publishChannel} onChange={setPublishChannel} form={publish} setForm={setPublish} onPublish={() => run(async () => {
         const ch = [...pages, ...instagrams].find((c) => c.id === (publishChannel || pages[0]?.id || instagrams[0]?.id))
         if (!ch) throw new Error('Connect a Facebook Page or Instagram account first')
         await metaApi.publishPost({ channel: ch.id, channel_type: ch.type, ...publish }); setNotice('Publish request sent to backend.'); setPublish((p) => ({ ...p, message: '', caption: '', link: '', image_url: '', confirm: false }))

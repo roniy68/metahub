@@ -4,8 +4,8 @@ import { requireRole } from '@/lib/auth/session'
 export const metadata = { title: 'Calls' }
 
 export default async function MetaCallsPage() {
-  // Matches the roles used by the leads/calls BFF routes.
-  await requireRole(['Meta Manager', 'Meta Agent'])
+  // Matches the roles used by the leads/calls BFF routes (calls list is read-only for analysts).
+  await requireRole(['Meta Manager', 'Meta Agent', 'Meta Analyst'])
 
   return (
     <main className="px-4 py-4 sm:px-6 sm:py-6">

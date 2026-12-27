@@ -19,6 +19,8 @@ import type {
   MetaLeadEvent,
   MetaLoadAll,
   MetaMessage,
+  MetaNotificationList,
+  MetaTeamAnalytics,
   MetaTemplateSummary,
   MetaWhatsAppOnboarding,
   MetaWebhookEvent,
@@ -96,6 +98,10 @@ export const metaApi = {
 
   listCalls: (params: Query) => get<ApiListResponse<MetaCallRow>>('/api/meta/calls', params),
   initiateCall: (data: Body) => post<MetaCallInitiateResult>('/api/meta/calls/initiate', data),
+
+  notifications: (params: Query) => get<MetaNotificationList>('/api/meta/notifications', params),
+  markNotificationRead: (data: Body) => post<unknown>('/api/meta/notifications/read', data),
+  teamAnalytics: (params: Query) => get<MetaTeamAnalytics>('/api/meta/team-analytics', params),
 
   webhookEvents: (params: Query) => get<ApiListResponse<MetaWebhookEvent>>('/api/meta/events', params),
   retryWebhookEvent: (data: Body) => post<{ id: string; retried: boolean; accepted: number; status: string }>('/api/meta/events/retry', data),

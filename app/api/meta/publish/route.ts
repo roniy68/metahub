@@ -20,5 +20,5 @@ const schema = z.object({
 
 export async function POST(request: NextRequest) {
   // Backend contract: workshop.api.crm_meta.publish_post (documented). If missing, Frappe returns error.
-  return proxyErpJson(request, ERP_METHODS.metaPublishPost, { method: 'POST', roles: ['Meta Manager'], schema })
+  return proxyErpJson(request, ERP_METHODS.metaPublishPost, { method: 'POST', roles: ['Meta Manager', 'Meta Content'], schema })
 }

@@ -4,5 +4,5 @@ import { proxyErpJson } from '@/lib/api/erp-proxy'
 
 export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
-  return proxyErpJson(request, ERP_METHODS.metaLeadEvents, { method: 'GET', roles: ['Meta Manager','Meta Agent'], includeCompany: true })
+  return proxyErpJson(request, ERP_METHODS.metaLeadEvents, { method: 'GET', roles: ['Meta Manager','Meta Agent','Meta Analyst'], includeCompany: true })
 }

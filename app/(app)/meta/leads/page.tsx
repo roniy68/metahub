@@ -4,7 +4,7 @@ import { requireRole } from '@/lib/auth/session'
 export const metadata = { title: 'Leads' }
 
 export default async function MetaLeadsPage() {
-  const user = await requireRole(['Meta Manager', 'Meta Agent'])
+  const user = await requireRole(['Meta Manager', 'Meta Agent', 'Meta Analyst'])
 
   return (
     <main className="px-4 py-4 sm:px-6 sm:py-6">

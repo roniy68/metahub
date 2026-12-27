@@ -6,5 +6,5 @@ export const dynamic = 'force-dynamic'
 
 /** Call log list: company/page/page_size/search/direction/status query params. */
 export async function GET(request: NextRequest) {
-  return proxyErpJson(request, ERP_METHODS.metaListCalls, { method: 'GET', roles: ['Meta Manager', 'Meta Agent'], includeCompany: true })
+  return proxyErpJson(request, ERP_METHODS.metaListCalls, { method: 'GET', roles: ['Meta Manager', 'Meta Agent', 'Meta Analyst'], includeCompany: true })
 }
