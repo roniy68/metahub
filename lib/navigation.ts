@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Phone,
   ShieldCheck,
+  Sparkles,
   Target,
   Users,
   Workflow,
@@ -114,6 +115,12 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Templates',
         href: '/meta/templates',
         icon: FileText,
+        roles: ['Meta Manager'],
+      },
+      {
+        label: 'AI Settings',
+        href: '/meta/ai-settings',
+        icon: Sparkles,
         roles: ['Meta Manager'],
       },
       {

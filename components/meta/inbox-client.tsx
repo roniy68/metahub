@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Download, Phone, RefreshCcw, Send, Tag, Trash2, Zap } from 'lucide-react'
+import { Download, Phone, RefreshCcw, Send, Sparkles, Tag, Trash2, Zap } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -58,6 +58,8 @@ export function InboxClient() {
   const [callOpen, setCallOpen] = useState(false)
   /** Bumped on every open so the dialog remounts with a fresh form. */
   const [callEpoch, setCallEpoch] = useState(0)
+  /** In-flight AI handoff pin toggle for the selected conversation. */
+  const [handoffSaving, setHandoffSaving] = useState(false)
 
   const load = useCallback(async (term: string, silent = false) => {
     if (!silent) setLoading(true)
@@ -150,6 +152,23 @@ export function InboxClient() {
     }
   }
 
+  /** Pin/unpin the AI handoff for the selected conversation. Optimistic; reverts on error. */
+  async function toggleAIHandoff() {
+    if (!selectedId || !detail || handoffSaving) return
+    const previous = detail.ai_handoff ?? 0
+    const next = previous ? 0 : 1
+    setHandoffSaving(true)
+    setDetail((current) => (current ? { ...current, ai_handoff: next } : current))
+    try {
+      await metaApi.setAIHandoff({ conversation: selectedId, enabled: Boolean(next) })
+    } catch (err) {
+      setDetail((current) => (current ? { ...current, ai_handoff: previous } : current))
+      setError(getApiErrorMessage(err))
+    } finally {
+      setHandoffSaving(false)
+    }
+  }
+
   async function setStatus(status: string) {
     if (!selectedId) return
     try {
@@ -213,6 +232,8 @@ export function InboxClient() {
   // The conversation contact may be a bare id string or an embedded object.
   const conversationContact = typeof detail?.contact === 'object' && detail?.contact ? detail.contact : null
   const conversationPhone = conversationContact?.phone ?? null
+  /** 1 = human has pinned this conversation; the AI stays silent until unpinned. */
+  const aiHandoffPinned = Boolean(detail?.ai_handoff)
   const attachmentUrls: string[] = []
   for (const msg of messages) {
     const url = attachmentUrlOf(msg)
@@ -307,6 +328,16 @@ export function InboxClient() {
                   Call
                 </Button>
               ) : null}
+              <Button
+                size="sm"
+                variant={aiHandoffPinned ? 'default' : 'outline'}
+                onClick={() => void toggleAIHandoff()}
+                disabled={!selectedId || handoffSaving}
+                title={aiHandoffPinned ? 'AI is muted for this conversation — click to resume AI replies' : 'Pin this conversation: the AI stays silent until unpinned'}
+              >
+                <Sparkles className="size-4" />
+                {aiHandoffPinned ? 'AI pinned' : 'AI handoff'}
+              </Button>
               {['Open', 'Pending', 'Resolved', 'Archived'].map((status) => (
                 <Button key={status} size="sm" variant={detail?.status === status ? 'default' : 'outline'} onClick={() => void setStatus(status)} disabled={!selectedId}>{status}</Button>
               ))}
@@ -362,7 +393,10 @@ export function InboxClient() {
                           </a>
                         </div>
                       ) : null}
-                      <p className={`mt-1 text-[10px] ${outbound ? 'text-indigo-100' : 'text-slate-400'}`}>{msg.status} {msg.sentAt ? `· ${msg.sentAt}` : ''}</p>
+                      <p className={`mt-1 flex items-center gap-1 text-[10px] ${outbound ? 'text-indigo-100' : 'text-slate-400'}`}>
+                        {outbound && msg.ai ? <span className="rounded-full bg-white/20 px-1.5 py-px font-bold uppercase tracking-wide">AI</span> : null}
+                        <span>{msg.status}{msg.sentAt ? ` · ${msg.sentAt}` : ''}</span>
+                      </p>
                     </div>
                   </div>
                 )

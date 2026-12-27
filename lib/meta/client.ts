@@ -3,6 +3,8 @@
 import { apiRequest, buildQuery } from '@/lib/api/client'
 import type {
   ApiListResponse,
+  MetaAISettings,
+  MetaAITestResult,
   MetaAutomationRule,
   MetaBroadcast,
   MetaCannedReply,
@@ -87,6 +89,11 @@ export const metaApi = {
   assignInboxConversation: (data: Body) => post<{ id: string; assignedTo?: string | null }>('/api/meta/inbox/conversations/assign', data),
   setConversationStatus: (data: Body) => post<{ id: string; status: string }>('/api/meta/inbox/conversations/status', data),
   sendInboxMessage: (data: Body) => post<{ sent: boolean; message: string; response?: unknown }>('/api/meta/inbox/messages/send', data),
+  setAIHandoff: (data: Body) => post<unknown>('/api/meta/inbox/handoff', data),
+
+  aiSettings: (company?: string) => get<MetaAISettings>('/api/meta/ai-settings', { company }),
+  saveAISettings: (data: Body) => post<unknown>('/api/meta/ai-settings', data),
+  testAISettings: (data: Body) => post<MetaAITestResult>('/api/meta/ai-settings/test', data),
 
   cannedReplies: async (params: Query) => asRows(await get<MetaCannedReply[] | { data?: MetaCannedReply[] }>('/api/meta/canned-replies', params)),
   saveCannedReply: (data: Body) => post<MetaCannedReply>('/api/meta/canned-replies', data),
