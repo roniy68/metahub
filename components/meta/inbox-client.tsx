@@ -20,6 +20,8 @@ export function InboxClient() {
   const [detail, setDetail] = useState<(MetaConversation & { messages?: { data?: MetaMessage[] } }) | null>(null)
   const [message, setMessage] = useState('')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
 
   const load = useCallback(async (term: string) => {
     setLoading(true)
@@ -28,6 +30,8 @@ export function InboxClient() {
       const res = await metaApi.inboxConversations({ page: 1, page_size: 50, search: term || undefined })
       const rows = res.data ?? []
       setItems(rows)
+      setPage(1)
+      setTotal(res.meta?.total ?? rows.length)
       setSelectedId((current) => (current && rows.some((row) => row.id === current) ? current : rows[0]?.id ?? ''))
     } catch (err) {
       setError(getApiErrorMessage(err))
@@ -35,6 +39,22 @@ export function InboxClient() {
       setLoading(false)
     }
   }, [])
+
+  const loadMore = useCallback(async () => {
+    const next = page + 1
+    setLoading(true)
+    try {
+      const res = await metaApi.inboxConversations({ page: next, page_size: 50, search: search || undefined })
+      const rows = res.data ?? []
+      setItems((prev) => [...prev, ...rows])
+      setPage(next)
+      setTotal(res.meta?.total ?? 0)
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [page, search])
 
   const loadDetail = useCallback(async (id: string) => {
     if (!id) { setDetail(null); return }
@@ -47,7 +67,7 @@ export function InboxClient() {
   }, [])
 
   useEffect(() => {
-    const timer = setTimeout(() => { void load(search) }, 0)
+    const timer = setTimeout(() => { void load(search) }, 300)
     return () => clearTimeout(timer)
   }, [load, search])
 
@@ -108,6 +128,11 @@ export function InboxClient() {
                 </button>
               ))}
               {!items.length ? <p className="p-4 text-sm text-slate-500">{loading ? 'Loading conversations...' : 'No conversations found.'}</p> : null}
+              {items.length && items.length < total ? (
+                <div className="p-3 text-center">
+                  <Button variant="outline" size="sm" onClick={() => void loadMore()} disabled={loading}>Load more ({items.length} / {total})</Button>
+                </div>
+              ) : null}
             </div>
           </ScrollArea>
         </CardContent>

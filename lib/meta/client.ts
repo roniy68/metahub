@@ -78,5 +78,5 @@ export const metaApi = {
   saveAutomation: (data: Body) => post<MetaAutomationRule>('/api/meta/automations/save', data),
   broadcasts: (params: Query) => get<ApiListResponse<MetaBroadcast>>('/api/meta/broadcasts', params),
   saveBroadcast: (data: Body) => post<MetaBroadcast>('/api/meta/broadcasts/save', data),
-  dispatchBroadcast: (data: Body) => post<{ id: string; audienceCount: number; dryRun: boolean; delivery: string; note: string; sample?: Array<Record<string, unknown>>; status?: string }>('/api/meta/broadcasts/dispatch', data),
+  dispatchBroadcast: (data: Body) => post<{ id: string; audienceCount: number; sentCount?: number; failedCount?: number; lastError?: string | null; delivery: string; note?: string; sample?: Array<Record<string, unknown>>; status?: string }>('/api/meta/broadcasts/dispatch', data),
 }

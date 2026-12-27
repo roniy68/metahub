@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  FileText,
   Globe,
   KeyRound,
   LayoutDashboard,
@@ -81,13 +82,19 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Automations',
         href: '/meta/automations',
         icon: Workflow,
-        roles: META_ROLES,
+        roles: ['Meta Manager'],
       },
       {
         label: 'Broadcasts',
         href: '/meta/broadcasts',
         icon: Megaphone,
-        roles: META_ROLES,
+        roles: ['Meta Manager'],
+      },
+      {
+        label: 'Templates',
+        href: '/meta/templates',
+        icon: FileText,
+        roles: ['Meta Manager'],
       },
       {
         label: 'Webhooks',

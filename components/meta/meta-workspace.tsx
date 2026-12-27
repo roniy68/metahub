@@ -291,6 +291,12 @@ function Overview({ status, connections, accountName, setAccountName, loaded, is
     <Card className="lg:col-span-2"><CardHeader><CardTitle>Capabilities</CardTitle><CardDescription>Granted scopes and asset availability.</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-2">
       {Object.entries(status?.capabilities ?? {}).length ? Object.entries(status?.capabilities ?? {}).map(([k, v]) => <Badge key={k} variant={v ? 'secondary' : 'outline'} className={v ? 'bg-emerald-50 text-emerald-700' : ''}>{k}: {v ? 'ready' : 'missing'}</Badge>) : <p className="text-sm text-slate-500">No capability data yet.</p>}
     </CardContent></Card>
+    {status?.setupSteps?.length ? <Card className="lg:col-span-2"><CardHeader><CardTitle>Go-live checklist</CardTitle><CardDescription>Setup steps reported by the backend for this company.</CardDescription></CardHeader><CardContent className="space-y-2">
+      {status.setupSteps.map((step) => <div key={step.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2">
+        <div className="min-w-0"><p className="text-sm font-medium text-slate-900">{step.label}</p>{!step.ready && step.action ? <p className="text-xs text-slate-500">{step.action}</p> : null}</div>
+        <Badge variant={step.ready ? 'secondary' : 'outline'} className={step.ready ? 'bg-emerald-50 text-emerald-700' : ''}>{step.ready ? 'Ready' : step.external ? 'External' : 'Action needed'}</Badge>
+      </div>)}
+    </CardContent></Card> : null}
   </div>
 }
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
@@ -348,7 +354,7 @@ function Ads({ channels, value, onChange, insights, form, setForm, onLoad, onSav
       <select className="rounded-lg border border-slate-200 px-3 py-2 text-sm" value={value} onChange={(e) => onChange(e.target.value)}><option value="">Select ad account</option>{channels.map((c: MetaChannel) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <Button variant="outline" onClick={onLoad} disabled={!channels.length}>Load insights</Button>
     </div>
-    {insights.length ? <pre className="max-h-72 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">{JSON.stringify(insights, null, 2)}</pre> : <p className="text-sm text-slate-500">No insights loaded.</p>}
+    {insights.length ? <InsightsTable rows={insights} /> : <p className="text-sm text-slate-500">No insights loaded.</p>}
     <div className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2">
       <Field label="Object ID" value={form.object_id} onChange={(v) => setForm({ ...form, object_id: v })} placeholder="Campaign, ad set, or ad ID" />
       <div className="space-y-2"><Label>Object type</Label><select className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" value={form.object_type} onChange={(e) => setForm({ ...form, object_type: e.target.value })}><option value="campaign">Campaign</option><option value="adset">Ad set</option><option value="ad">Ad</option></select></div>
@@ -360,6 +366,45 @@ function Ads({ channels, value, onChange, insights, form, setForm, onLoad, onSav
       <Button onClick={onSave} disabled={!form.confirm || !form.object_id.trim()}>Apply ad change</Button>
     </div>
   </CardContent></Card>
+}
+
+function prettifyKey(key: string) {
+  return key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+function formatInsightValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'number') return value.toLocaleString()
+  const text = String(value)
+  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text).toLocaleString() : text
+}
+
+function InsightsTable({ rows }: { rows: MetaInsight[] }) {
+  const keys: string[] = []
+  for (const row of rows) {
+    for (const [key, value] of Object.entries(row)) {
+      if (value !== null && typeof value === 'object') continue
+      if (!keys.includes(key)) keys.push(key)
+    }
+    if (keys.length >= 10) break
+  }
+  const columns = keys.slice(0, 10)
+  return (
+    <div className="max-h-80 overflow-auto rounded-lg border border-slate-200">
+      <table className="w-full text-sm">
+        <thead className="sticky top-0 bg-slate-50"><tr className="border-b border-slate-200 text-left text-slate-500">
+          {columns.map((key) => <th key={key} className="whitespace-nowrap px-3 py-2 font-medium">{prettifyKey(key)}</th>)}
+        </tr></thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index} className="border-b border-slate-100">
+              {columns.map((key) => <td key={key} className="whitespace-nowrap px-3 py-2 text-slate-700">{formatInsightValue(row[key])}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
 function Catalog({ channels, value, onChange, products, product, setProduct, onLoad, onSave }: {
