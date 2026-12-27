@@ -6,7 +6,9 @@ import {
   LayoutDashboard,
   Megaphone,
   MessageSquare,
+  Phone,
   ShieldCheck,
+  Target,
   Users,
   Workflow,
   type LucideIcon,
@@ -73,9 +75,21 @@ export const NAV_GROUPS: NavGroup[] = [
         roles: META_ROLES,
       },
       {
+        label: 'Calls',
+        href: '/meta/calls',
+        icon: Phone,
+        roles: META_ROLES,
+      },
+      {
         label: 'Contacts',
         href: '/meta/contacts',
         icon: Users,
+        roles: META_ROLES,
+      },
+      {
+        label: 'Leads',
+        href: '/meta/leads',
+        icon: Target,
         roles: META_ROLES,
       },
       {
@@ -100,7 +114,7 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Webhooks',
         href: '/meta/webhooks',
         icon: ShieldCheck,
-        roles: META_ROLES,
+        roles: ['Meta Manager'],
       },
       {
         label: 'Session',

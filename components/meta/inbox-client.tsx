@@ -1,16 +1,44 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { RefreshCcw, Send, Tag } from 'lucide-react'
+import { Download, Phone, RefreshCcw, Send, Tag, Trash2, Zap } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
+import { CallDialog } from '@/components/meta/call-dialog'
 import { metaApi } from '@/lib/meta/client'
 import { getApiErrorMessage } from '@/lib/api/client'
-import type { MetaConversation, MetaMessage } from '@/lib/types'
+import { useMetaLive } from '@/hooks/use-meta-live'
+import type { MetaCannedReply, MetaConversation, MetaMessage } from '@/lib/types'
+
+/** Hard cap on how many remote attachments we render inline per conversation. */
+const MAX_INLINE_MEDIA = 6
+
+type MediaState = { status: 'loading' | 'ready' | 'error'; dataUrl?: string; contentType?: string; size?: number }
+
+function attachmentUrlOf(message: MetaMessage): string | null {
+  const candidate = message.mediaUrl ?? message.attachment ?? message.attachmentUrl ?? message.fileUrl ?? message.url
+  return typeof candidate === 'string' && /^https?:\/\//i.test(candidate) ? candidate : null
+}
+
+function attachmentTypeOf(message: MetaMessage): string {
+  return (message.attachmentType ?? message.messageType ?? '').toLowerCase()
+}
+
+function cannedTitle(reply: MetaCannedReply): string {
+  return reply.title || reply.name || 'Canned reply'
+}
+
+function cannedBody(reply: MetaCannedReply): string {
+  return reply.message || reply.body || ''
+}
+
+function cannedKey(reply: MetaCannedReply, index: number): string {
+  return reply.name || reply.id || `canned-${index}`
+}
 
 export function InboxClient() {
   const [loading, setLoading] = useState(false)
@@ -22,10 +50,18 @@ export function InboxClient() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
+  const [cannedReplies, setCannedReplies] = useState<MetaCannedReply[]>([])
+  const [cannedTitleDraft, setCannedTitleDraft] = useState('')
+  const [cannedBodyDraft, setCannedBodyDraft] = useState('')
+  const [media, setMedia] = useState<Record<string, MediaState>>({})
+  /** Whether the click-to-call dialog is open for the selected conversation. */
+  const [callOpen, setCallOpen] = useState(false)
+  /** Bumped on every open so the dialog remounts with a fresh form. */
+  const [callEpoch, setCallEpoch] = useState(0)
 
-  const load = useCallback(async (term: string) => {
-    setLoading(true)
-    setError('')
+  const load = useCallback(async (term: string, silent = false) => {
+    if (!silent) setLoading(true)
+    if (!silent) setError('')
     try {
       const res = await metaApi.inboxConversations({ page: 1, page_size: 50, search: term || undefined })
       const rows = res.data ?? []
@@ -34,9 +70,9 @@ export function InboxClient() {
       setTotal(res.meta?.total ?? rows.length)
       setSelectedId((current) => (current && rows.some((row) => row.id === current) ? current : rows[0]?.id ?? ''))
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      if (!silent) setError(getApiErrorMessage(err))
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
@@ -56,13 +92,22 @@ export function InboxClient() {
     }
   }, [page, search])
 
-  const loadDetail = useCallback(async (id: string) => {
+  const loadDetail = useCallback(async (id: string, silent = false) => {
     if (!id) { setDetail(null); return }
     try {
       const res = await metaApi.inboxConversation({ conversation: id, page: 1, page_size: 100 })
       setDetail(res)
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      if (!silent) setError(getApiErrorMessage(err))
+    }
+  }, [])
+
+  const loadCannedReplies = useCallback(async () => {
+    try {
+      setCannedReplies(await metaApi.cannedReplies({ page: 1, page_size: 50 }))
+    } catch {
+      // Canned replies are an affordance; failures stay quiet.
+      setCannedReplies([])
     }
   }, [])
 
@@ -75,6 +120,20 @@ export function InboxClient() {
     const timer = setTimeout(() => { void loadDetail(selectedId) }, 0)
     return () => clearTimeout(timer)
   }, [selectedId, loadDetail])
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void loadCannedReplies() }, 0)
+    return () => clearTimeout(timer)
+  }, [loadCannedReplies])
+
+  // Live updates: refresh the list + unread counts while the tab is visible.
+  useMetaLive(
+    useCallback(() => {
+      void load(search, true)
+      if (selectedId) void loadDetail(selectedId, true)
+    }, [load, search, selectedId, loadDetail]),
+    { enabled: true },
+  )
 
   async function send() {
     if (!selectedId || !message.trim()) return
@@ -102,41 +161,137 @@ export function InboxClient() {
     }
   }
 
+  async function saveCannedReply() {
+    const title = cannedTitleDraft.trim()
+    const body = cannedBodyDraft.trim()
+    if (!title || !body) {
+      setError('Canned replies need both a title and a message body.')
+      return
+    }
+    try {
+      await metaApi.saveCannedReply({ title, message: body })
+      setCannedTitleDraft('')
+      setCannedBodyDraft('')
+      setError('')
+      await loadCannedReplies()
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    }
+  }
+
+  async function deleteCannedReply(reply: MetaCannedReply) {
+    const key = reply.name || reply.id
+    if (!key) return
+    try {
+      await metaApi.deleteCannedReply({ id: key, name: key })
+      await loadCannedReplies()
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    }
+  }
+
+  function insertCanned(reply: MetaCannedReply) {
+    const body = cannedBody(reply)
+    if (!body) return
+    setMessage((current) => (current.trim() ? `${current.trim()}\n${body}` : body))
+  }
+
+  async function loadMedia(url: string) {
+    setMedia((prev) => ({ ...prev, [url]: { status: 'loading' } }))
+    try {
+      const payload = await metaApi.fetchMedia({ url })
+      const base64 = payload?.data_base64
+      const contentType = payload?.content_type || 'application/octet-stream'
+      if (!base64) throw new Error('The backend returned no media payload.')
+      setMedia((prev) => ({ ...prev, [url]: { status: 'ready', dataUrl: `data:${contentType};base64,${base64}`, contentType, size: payload?.size ?? undefined } }))
+    } catch {
+      setMedia((prev) => ({ ...prev, [url]: { status: 'error' } }))
+    }
+  }
+
   const messages = detail?.messages?.data ?? []
+  // The conversation contact may be a bare id string or an embedded object.
+  const conversationContact = typeof detail?.contact === 'object' && detail?.contact ? detail.contact : null
+  const conversationPhone = conversationContact?.phone ?? null
+  const attachmentUrls: string[] = []
+  for (const msg of messages) {
+    const url = attachmentUrlOf(msg)
+    if (url && !attachmentUrls.includes(url)) attachmentUrls.push(url)
+    if (attachmentUrls.length >= MAX_INLINE_MEDIA) break
+  }
 
   return (
     <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-      <Card className="min-h-[70vh]">
-        <CardHeader className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div><CardTitle>Conversations</CardTitle><CardDescription>Unified WhatsApp, Messenger, Instagram, and Lead Ads threads.</CardDescription></div>
-            <Button variant="outline" size="icon" onClick={() => void load(search)} disabled={loading}><RefreshCcw className="size-4" /></Button>
-          </div>
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search message or conversation..." />
-        </CardHeader>
-        <CardContent className="p-0">
-          <ScrollArea className="h-[58vh]">
-            <div className="divide-y divide-slate-100">
-              {items.map((item) => (
-                <button key={item.id} className={`w-full px-4 py-3 text-left hover:bg-slate-50 ${selectedId === item.id ? 'bg-indigo-50/70' : ''}`} onClick={() => setSelectedId(item.id)}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-sm font-semibold text-slate-900">{item.externalConversationId || item.conversationKey}</p>
-                    <Badge variant="outline">{item.status}</Badge>
-                  </div>
-                  <p className="mt-1 truncate text-xs text-slate-500">{item.lastMessage || 'No messages yet'}</p>
-                  <p className="mt-1 text-[11px] text-slate-400">{item.channelType || item.channel} {item.lastMessageAt ? `· ${item.lastMessageAt}` : ''}</p>
-                </button>
-              ))}
-              {!items.length ? <p className="p-4 text-sm text-slate-500">{loading ? 'Loading conversations...' : 'No conversations found.'}</p> : null}
-              {items.length && items.length < total ? (
-                <div className="p-3 text-center">
-                  <Button variant="outline" size="sm" onClick={() => void loadMore()} disabled={loading}>Load more ({items.length} / {total})</Button>
-                </div>
-              ) : null}
+      <div className="flex min-w-0 flex-col gap-4">
+        <Card className="min-h-[50vh] lg:min-h-[70vh]">
+          <CardHeader className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div><CardTitle>Conversations</CardTitle><CardDescription>Unified WhatsApp, Messenger, Instagram, and Lead Ads threads. Auto-refreshes every 20s while visible.</CardDescription></div>
+              <Button variant="outline" size="icon" onClick={() => void load(search)} disabled={loading}><RefreshCcw className="size-4" /></Button>
             </div>
-          </ScrollArea>
-        </CardContent>
-      </Card>
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search message or conversation..." />
+          </CardHeader>
+          <CardContent className="p-0">
+            <ScrollArea className="h-[40vh] lg:h-[58vh]">
+              <div className="divide-y divide-slate-100">
+                {items.map((item) => (
+                  <button key={item.id} className={`w-full px-4 py-3 text-left hover:bg-slate-50 ${selectedId === item.id ? 'bg-indigo-50/70' : ''}`} onClick={() => setSelectedId(item.id)}>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-sm font-semibold text-slate-900">{item.externalConversationId || item.conversationKey}</p>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {item.unreadCount ? <Badge>{item.unreadCount} unread</Badge> : null}
+                        <Badge variant="outline">{item.status}</Badge>
+                      </div>
+                    </div>
+                    <p className="mt-1 truncate text-xs text-slate-500">{item.lastMessage || 'No messages yet'}</p>
+                    <p className="mt-1 text-[11px] text-slate-400">{item.channelType || item.channel} {item.lastMessageAt ? `· ${item.lastMessageAt}` : ''}</p>
+                  </button>
+                ))}
+                {!items.length ? <p className="p-4 text-sm text-slate-500">{loading ? 'Loading conversations...' : 'No conversations found.'}</p> : null}
+                {items.length && items.length < total ? (
+                  <div className="p-3 text-center">
+                    <Button variant="outline" size="sm" onClick={() => void loadMore()} disabled={loading}>Load more ({items.length} / {total})</Button>
+                  </div>
+                ) : null}
+              </div>
+            </ScrollArea>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Canned replies</CardTitle>
+            <CardDescription>Click one to drop it into the composer, or save a new snippet for this company.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {cannedReplies.length ? (
+              <div className="space-y-2">
+                {cannedReplies.map((reply, index) => (
+                  <div key={cannedKey(reply, index)} className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 p-2">
+                    <button type="button" className="min-w-0 flex-1 text-left" onClick={() => insertCanned(reply)}>
+                      <p className="truncate text-sm font-medium text-slate-900">{cannedTitle(reply)}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{cannedBody(reply) || '(empty)'}</p>
+                    </button>
+                    <Button variant="outline" size="icon-sm" onClick={() => void deleteCannedReply(reply)} aria-label={`Delete ${cannedTitle(reply)}`}>
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500">No canned replies saved yet.</p>
+            )}
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <Input placeholder="Canned reply title" value={cannedTitleDraft} onChange={(e) => setCannedTitleDraft(e.target.value)} />
+              <Textarea rows={2} placeholder="Canned reply body" value={cannedBodyDraft} onChange={(e) => setCannedBodyDraft(e.target.value)} />
+              <Button size="sm" onClick={() => void saveCannedReply()} disabled={!cannedTitleDraft.trim() || !cannedBodyDraft.trim()}>
+                <Zap className="size-4" />
+                Save canned reply
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       <Card className="min-h-[70vh]">
         <CardHeader className="space-y-2">
@@ -146,22 +301,67 @@ export function InboxClient() {
               <CardDescription>{typeof detail?.contact === 'object' && detail?.contact ? `${detail.contact.displayName || detail.contact.externalUserId || 'Contact'} · ${detail.channelType || ''}` : 'Messages are loaded from the unified inbox API.'}</CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
+              {conversationPhone ? (
+                <Button size="sm" variant="outline" onClick={() => { setCallEpoch((e) => e + 1); setCallOpen(true) }}>
+                  <Phone className="size-4" />
+                  Call
+                </Button>
+              ) : null}
               {['Open', 'Pending', 'Resolved', 'Archived'].map((status) => (
                 <Button key={status} size="sm" variant={detail?.status === status ? 'default' : 'outline'} onClick={() => void setStatus(status)} disabled={!selectedId}>{status}</Button>
               ))}
             </div>
           </div>
           {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+          {attachmentUrls.length ? (
+            <div className="flex flex-wrap gap-2">
+              {attachmentUrls.map((url) => {
+                const state = media[url]
+                return (
+                  <Button key={url} size="sm" variant="outline" onClick={() => void loadMedia(url)} disabled={state?.status === 'loading' || state?.status === 'ready'}>
+                    <Download className="size-3.5" />
+                    {state?.status === 'ready' ? 'Attachment loaded' : state?.status === 'loading' ? 'Loading…' : 'Load attachment'}
+                  </Button>
+                )
+              })}
+            </div>
+          ) : null}
         </CardHeader>
         <CardContent className="flex h-[58vh] flex-col gap-3">
           <ScrollArea className="flex-1 rounded-lg border border-slate-200 bg-slate-50 p-3">
             <div className="space-y-3">
-              {messages.map((msg) => {
+              {messages.map((msg, index) => {
                 const outbound = msg.direction === 'Outbound'
+                const url = attachmentUrlOf(msg)
+                const state = url ? media[url] : undefined
+                const type = attachmentTypeOf(msg)
+                const isImage = type.includes('image') || (state?.contentType ?? '').startsWith('image/')
+                const isAudio = type.includes('audio') || (state?.contentType ?? '').startsWith('audio/')
+                const isVideo = type.includes('video') || (state?.contentType ?? '').startsWith('video/')
+                const renderable = state?.status === 'ready' && state.dataUrl && (isImage || isAudio || isVideo)
                 return (
-                  <div key={msg.id} className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
+                  <div key={msg.id || `${outbound}-${index}`} className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
                     <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${outbound ? 'bg-indigo-600 text-white' : 'bg-white text-slate-900 ring-1 ring-slate-200'}`}>
-                      <p className="whitespace-pre-wrap">{msg.text || msg.templateName || msg.messageType}</p>
+                      {msg.text || msg.templateName || msg.messageType ? <p className="whitespace-pre-wrap">{msg.text || msg.templateName || msg.messageType}</p> : null}
+                      {url ? (
+                        <div className="mt-2 space-y-1">
+                          {renderable && state?.dataUrl ? (
+                            isImage ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={state.dataUrl} alt="Message attachment" className="max-h-64 max-w-full rounded-lg" />
+                            ) : isAudio ? (
+                              <audio controls src={state.dataUrl} className="max-w-full" />
+                            ) : (
+                              <video controls src={state.dataUrl} className="max-h-64 max-w-full rounded-lg" />
+                            )
+                          ) : state?.status === 'error' ? (
+                            <p className={`text-xs ${outbound ? 'text-indigo-100' : 'text-rose-600'}`}>Attachment could not be loaded (blocked or too large).</p>
+                          ) : null}
+                          <a href={url} target="_blank" rel="noreferrer noopener" className={`inline-flex items-center gap-1 text-xs underline ${outbound ? 'text-indigo-100' : 'text-slate-500'}`}>
+                            Open original attachment
+                          </a>
+                        </div>
+                      ) : null}
                       <p className={`mt-1 text-[10px] ${outbound ? 'text-indigo-100' : 'text-slate-400'}`}>{msg.status} {msg.sentAt ? `· ${msg.sentAt}` : ''}</p>
                     </div>
                   </div>
@@ -179,6 +379,13 @@ export function InboxClient() {
           </div>
         </CardContent>
       </Card>
+      <CallDialog
+        key={callEpoch}
+        open={callOpen}
+        onOpenChange={setCallOpen}
+        phone={conversationPhone}
+        label={conversationContact?.displayName || conversationContact?.externalUserId || null}
+      />
     </div>
   )
 }

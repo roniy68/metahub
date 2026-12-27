@@ -7,7 +7,7 @@ import { requireApiRole } from '@/lib/auth/guards'
 import type { Role } from '@/lib/types'
 
 type ProxyOptions = {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'DELETE'
   roles: Role[]
   schema?: z.ZodTypeAny
   includeCompany?: boolean

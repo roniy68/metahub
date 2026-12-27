@@ -18,6 +18,12 @@ const schema = z.object({
   languageCode: z.string().optional(),
   assignTo: z.string().optional(),
   tag: z.string().optional(),
+  steps: z.array(z.object({
+    delay_seconds: z.coerce.number().min(0).max(86_400),
+    reply_text: z.string().optional(),
+    template_name: z.string().optional(),
+    language_code: z.string().optional(),
+  })).max(20).optional(),
 })
 
 export async function GET(request: NextRequest) { return proxyErpJson(request, ERP_METHODS.metaAutomationRules, { roles: ['Meta Manager'], includeCompany: true }) }

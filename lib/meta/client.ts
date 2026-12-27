@@ -5,6 +5,9 @@ import type {
   ApiListResponse,
   MetaAutomationRule,
   MetaBroadcast,
+  MetaCannedReply,
+  MetaCallInitiateResult,
+  MetaCallRow,
   MetaCompanyUser,
   MetaConnectStart,
   MetaContact,
@@ -12,9 +15,12 @@ import type {
   MetaConversationThread,
   MetaIntegrationStatus,
   MetaInteraction,
+  MetaLeadAnalytics,
   MetaLeadEvent,
   MetaLoadAll,
   MetaMessage,
+  MetaTemplateSummary,
+  MetaWhatsAppOnboarding,
   MetaWebhookEvent,
 } from '@/lib/types'
 
@@ -32,6 +38,13 @@ function post<T>(path: string, body: Body): Promise<T> {
 export type MetaAssetOption = { id: string; name?: string; type?: string }
 export type MetaCatalogProduct = { id?: string; retailer_id?: string; name?: string; price?: string | number }
 export type MetaInsight = Record<string, unknown>
+export type MetaMediaPayload = { content_type?: string | null; data_base64?: string | null; size?: number | null }
+
+/** The backend may return canned replies as a bare array or wrapped in `data`. */
+function asRows<T>(payload: T[] | { data?: T[] } | null | undefined): T[] {
+  if (Array.isArray(payload)) return payload
+  return payload?.data ?? []
+}
 
 export const metaApi = {
   status: (company?: string) => get<MetaIntegrationStatus>('/api/meta/status', { company }),
@@ -46,6 +59,8 @@ export const metaApi = {
   syncAssets: (data: Body) => post<unknown>('/api/meta/assets/sync', data),
   subscribeChannel: (data: Body) => post<unknown>('/api/meta/assets/subscribe', data),
   leads: (params: Query) => get<{ data?: MetaLeadEvent[] }>('/api/meta/leads', params),
+  moveLeadStage: (data: Body) => post<unknown>('/api/meta/leads/stage', data),
+  leadAnalytics: (params: Query) => get<MetaLeadAnalytics>('/api/meta/leads/analytics', params),
   assignLead: (data: Body) => post<unknown>('/api/meta/leads/assign', data),
   createLead: (data: Body) => post<unknown>('/api/meta/leads/create', data),
   interactions: (params: Query) => get<{ data?: MetaInteraction[] }>('/api/meta/interactions', params),
@@ -70,6 +85,17 @@ export const metaApi = {
   assignInboxConversation: (data: Body) => post<{ id: string; assignedTo?: string | null }>('/api/meta/inbox/conversations/assign', data),
   setConversationStatus: (data: Body) => post<{ id: string; status: string }>('/api/meta/inbox/conversations/status', data),
   sendInboxMessage: (data: Body) => post<{ sent: boolean; message: string; response?: unknown }>('/api/meta/inbox/messages/send', data),
+
+  cannedReplies: async (params: Query) => asRows(await get<MetaCannedReply[] | { data?: MetaCannedReply[] }>('/api/meta/canned-replies', params)),
+  saveCannedReply: (data: Body) => post<MetaCannedReply>('/api/meta/canned-replies', data),
+  deleteCannedReply: (data: Body) => apiRequest<unknown>('/api/meta/canned-replies', { method: 'DELETE', body: data }),
+  fetchMedia: (data: Body) => post<MetaMediaPayload>('/api/meta/media', data),
+
+  createTemplate: (data: Body) => post<MetaTemplateSummary>('/api/meta/templates/create', data),
+  onboarding: (params: Query) => get<MetaWhatsAppOnboarding>('/api/meta/onboarding', params),
+
+  listCalls: (params: Query) => get<ApiListResponse<MetaCallRow>>('/api/meta/calls', params),
+  initiateCall: (data: Body) => post<MetaCallInitiateResult>('/api/meta/calls/initiate', data),
 
   webhookEvents: (params: Query) => get<ApiListResponse<MetaWebhookEvent>>('/api/meta/events', params),
   retryWebhookEvent: (data: Body) => post<{ id: string; retried: boolean; accepted: number; status: string }>('/api/meta/events/retry', data),

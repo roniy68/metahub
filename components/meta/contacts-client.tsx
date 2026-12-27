@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { RefreshCcw, Save } from 'lucide-react'
+import { Phone, RefreshCcw, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { CallDialog } from '@/components/meta/call-dialog'
 import { getApiErrorMessage } from '@/lib/api/client'
 import { metaApi } from '@/lib/meta/client'
 import { useSessionUser } from '@/components/auth/session-provider'
@@ -20,6 +21,10 @@ export function ContactsClient() {
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<Partial<MetaContact>>({})
   const [tagsInput, setTagsInput] = useState('')
+  /** Contact whose click-to-call dialog is open. */
+  const [callTarget, setCallTarget] = useState<MetaContact | null>(null)
+  /** Bumped on every open so the dialog remounts with a fresh form. */
+  const [callEpoch, setCallEpoch] = useState(0)
 
   const load = useCallback(async (term: string) => {
     setLoading(true)
@@ -78,7 +83,7 @@ export function ContactsClient() {
           <Input placeholder="Search contacts..." value={search} onChange={(e) => setSearch(e.target.value)} />
           <div className="overflow-auto rounded-lg border border-slate-200">
             <Table>
-              <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Channel</TableHead><TableHead>Phone</TableHead><TableHead>Tags</TableHead><TableHead>Last seen</TableHead></TableRow></TableHeader>
+              <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Channel</TableHead><TableHead>Phone</TableHead><TableHead>Tags</TableHead><TableHead>Last seen</TableHead><TableHead><span className="sr-only">Call</span></TableHead></TableRow></TableHeader>
               <TableBody>
                 {rows.map((row) => (
                   <TableRow key={row.id} className="cursor-pointer" onClick={() => pickContact(row)}>
@@ -87,14 +92,33 @@ export function ContactsClient() {
                     <TableCell>{row.phone || row.email || '—'}</TableCell>
                     <TableCell>{row.tags?.join(', ') || '—'}</TableCell>
                     <TableCell>{row.lastSeenAt || '—'}</TableCell>
+                    <TableCell>
+                      {row.phone ? (
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label={`Call ${row.displayName || row.externalUserId || row.contactKey}`}
+                          onClick={(event) => { event.stopPropagation(); setCallTarget(row); setCallEpoch((e) => e + 1) }}
+                        >
+                          <Phone className="size-3.5" />
+                        </Button>
+                      ) : null}
+                    </TableCell>
                   </TableRow>
                 ))}
-                {!rows.length ? <TableRow><TableCell colSpan={5} className="text-slate-500">{loading ? 'Loading...' : 'No contacts found.'}</TableCell></TableRow> : null}
+                {!rows.length ? <TableRow><TableCell colSpan={6} className="text-slate-500">{loading ? 'Loading...' : 'No contacts found.'}</TableCell></TableRow> : null}
               </TableBody>
             </Table>
           </div>
         </CardContent>
       </Card>
+      <CallDialog
+        key={callEpoch}
+        open={!!callTarget}
+        onOpenChange={(open) => { if (!open) setCallTarget(null) }}
+        phone={callTarget?.phone}
+        label={callTarget?.displayName || callTarget?.externalUserId || null}
+      />
     </div>
   )
 }

@@ -81,7 +81,16 @@ export type MetaIntegrationStatus = {
 }
 export type MetaInteraction = { name:string; external_event_id?:string; channel:string; company:string; branch?:string; event_type:string; conversation_id?:string; direction?:string; content_type?:string; external_user_id?:string; sender_name?:string; sender_contact?:string; message_text?:string; crm_lead?:string; assigned_to?:string; status:string; received_at?:string }
 export type MetaConversationThread = { conversationId:string; channel?:string; company?:string; branch?:string; senderName?:string; senderContact?:string; lastMessage?:string; lastDirection?:string; contentType?:string; lastReceivedAt?:string; crmLead?:string; assignedTo?:string; status?:string; messageCount:number; latestInteraction?:string }
-export type MetaLeadEvent = { name:string; meta_lead_id:string; channel:string; company:string; branch?:string; form_id?:string; campaign_id?:string; adset_id?:string; ad_id?:string; assigned_to?:string; status:string; crm_lead?:string; error_message?:string; received_at?:string }
+export const META_LEAD_STAGES = ['New', 'Engaged', 'Qualified', 'Won', 'Lost'] as const
+export type MetaLeadStage = (typeof META_LEAD_STAGES)[number]
+
+export type MetaLeadEvent = { name:string; meta_lead_id:string; channel:string; company:string; branch?:string; form_id?:string; campaign_id?:string; adset_id?:string; ad_id?:string; assigned_to?:string; status:string; stage?:string; crm_lead?:string; error_message?:string; received_at?:string }
+
+export type MetaLeadAnalytics = {
+  by_stage: Array<{ stage: string; count: number }>
+  total: number
+  conversion_rate: number
+}
 export type MetaCompanyUser = { id: string; fullName: string; designation?: string; department?: string }
 export type MetaConnectionSummary = MetaConnection & { channelCount: number }
 export type MetaLoadAll = {
@@ -112,6 +121,8 @@ export type MetaMessage = {
   direction: string; messageType: string; text?: string | null; templateName?: string | null; languageCode?: string | null;
   components?: unknown[] | null; mediaUrl?: string | null; status: string; errorMessage?: string | null;
   campaign?: string | null; sentAt?: string | null;
+  /** Loose attachment fields — the backend DTO may name these differently per channel. */
+  attachment?: string | null; attachmentType?: string | null; attachmentUrl?: string | null; fileUrl?: string | null; url?: string | null;
 }
 
 export type MetaConversation = {
@@ -128,10 +139,54 @@ export type MetaWebhookEvent = {
   payload?: Record<string, unknown> | null; receivedAt?: string | null; processedAt?: string | null;
 }
 
+/** Ordered automation step. Step 0 fires immediately; later steps wait `delay_seconds` after the previous one. */
+export type MetaAutomationStep = {
+  delay_seconds: number
+  reply_text?: string
+  template_name?: string
+  language_code?: string
+}
+
 export type MetaAutomationRule = {
   id: string; name: string; company: string; enabled: boolean; trigger: string; channel?: string | null; channelType?: string | null;
   keyword?: string | null; replyText?: string | null; templateName?: string | null; languageCode?: string | null; assignTo?: string | null; tag?: string | null;
+  steps?: MetaAutomationStep[] | null;
 }
+
+export type MetaCannedReply = {
+  name?: string; id?: string; title?: string; message?: string; body?: string; company?: string; language?: string | null;
+}
+
+export type MetaWhatsAppOnboarding = {
+  display_name_status?: string | null
+  business_verification_status?: string | null
+  phone_number_status?: string | null
+  notes?: string | null
+}
+
+export type MetaTemplateSummary = { id?: string; status?: string; category?: string; language?: string }
+
+/** Call log row from `workshop.api.meta_calls.list_calls`. */
+export type MetaCallRow = {
+  name: string
+  company: string
+  channel: string
+  call_id: string
+  /** 'inbound' | 'outbound' */
+  direction: string
+  from_number: string
+  to_number: string
+  /** 'ringing' | 'answered' | 'ended' | 'missed' | 'failed' */
+  status: string
+  duration_seconds: number
+  started_at: string
+  ended_at: string
+  contact?: string | null
+  error_message?: string | null
+}
+
+/** Result of `workshop.api.meta_calls.initiate_call`. */
+export type MetaCallInitiateResult = { call_id?: string; status?: string }
 
 export type MetaBroadcast = {
   id: string; name: string; company: string; channel: string; status: string; audienceTag?: string | null;
