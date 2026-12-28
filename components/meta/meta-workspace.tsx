@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
+import { AdsManager } from '@/components/meta/ads-manager'
+import { CatalogManager } from '@/components/meta/catalog-manager'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
 import { setCompanyContext } from '@/lib/api/client'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, SessionUser } from '@/lib/types'
@@ -232,21 +234,21 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
       {tab === 'leads' ? <Leads leads={leads} users={users} canManage={isManager} onCreate={(event_id: string) => run(async () => { await metaApi.createLead({ event_id }); setNotice('Lead created/linked.'); await load() })} onAssign={(eventId: string, assignedTo: string) => run(async () => { await metaApi.assignLead({ event_id: eventId, assigned_to: assignedTo }); setNotice('Lead assignment updated.'); await load() })} /> : null}
 
-      {tab === 'ads' ? <Ads channels={adAccounts} value={adChannel} onChange={setAdChannel} insights={insights} form={adUpdate} setForm={setAdUpdate} onLoad={() => run(async () => {
+      {tab === 'ads' ? <div className="space-y-5"><AdsManager company={company} /><Ads channels={adAccounts} value={adChannel} onChange={setAdChannel} insights={insights} form={adUpdate} setForm={setAdUpdate} onLoad={() => run(async () => {
         const ch = adChannel || adAccounts[0]?.id; if (!ch) throw new Error('No ad account connected')
         const r = await metaApi.insights({ channel: ch, level: 'account', date_preset: 'last_30d' }); setInsights(r.data ?? []); setAdChannel(ch)
       })} onSave={() => run(async () => {
         const ch = adChannel || adAccounts[0]?.id; if (!ch) throw new Error('No ad account connected')
         await metaApi.updateAdObject({ channel: ch, ...adUpdate }); setNotice('Ad object updated.'); await load()
-      })} /> : null}
+      })} /></div> : null}
 
-      {tab === 'catalog' ? <Catalog channels={catalogs} value={catalogChannel} onChange={setCatalogChannel} products={products} product={product} setProduct={setProduct} onLoad={() => run(async () => {
+      {tab === 'catalog' ? <div className="space-y-5"><CatalogManager company={company} /><Catalog channels={catalogs} value={catalogChannel} onChange={setCatalogChannel} products={products} product={product} setProduct={setProduct} onLoad={() => run(async () => {
         const ch = catalogChannel || catalogs[0]?.id; if (!ch) throw new Error('No catalogue connected')
         const r = await metaApi.assetObjects({ channel: ch, object_type: 'products', limit: 50 }); setProducts(r.data ?? []); setCatalogChannel(ch)
       })} onSave={() => run(async () => {
         const ch = catalogChannel || catalogs[0]?.id; if (!ch) throw new Error('No catalogue connected')
         await metaApi.saveCatalogProduct({ channel: ch, ...product, price: product.price ? Number(product.price) : undefined }); setNotice('Catalog product saved.'); await load()
-      })} /> : null}
+      })} /></div> : null}
 
       {tab === 'publish' && (isManager || isContent) ? <Publish channels={[...pages, ...instagrams]} value={publishChannel} onChange={setPublishChannel} form={publish} setForm={setPublish} onPublish={() => run(async () => {
         const ch = [...pages, ...instagrams].find((c) => c.id === (publishChannel || pages[0]?.id || instagrams[0]?.id))

@@ -2,7 +2,9 @@
 
 import { apiRequest, buildQuery } from '@/lib/api/client'
 import type {
+  AdsCampaign,
   ApiListResponse,
+  CatalogProduct,
   MetaAISettings,
   MetaAITestResult,
   MetaAutomationRule,
@@ -112,6 +114,18 @@ export const metaApi = {
 
   webhookEvents: (params: Query) => get<ApiListResponse<MetaWebhookEvent>>('/api/meta/events', params),
   retryWebhookEvent: (data: Body) => post<{ id: string; retried: boolean; accepted: number; status: string }>('/api/meta/events/retry', data),
+
+  adsCampaigns: (params: Query) => get<ApiListResponse<AdsCampaign>>('/api/meta/ads/campaigns', params),
+  saveCampaign: (data: Body) => post<{ campaign_id?: string; status?: string }>('/api/meta/ads/campaign-save', data),
+  updateCampaignStatus: (data: Body) => post<{ ok?: boolean }>('/api/meta/ads/campaign-status', data),
+
+  catalogProducts: (params: Query) => get<ApiListResponse<CatalogProduct>>('/api/meta/catalog/products', params),
+  saveProduct: (data: Body) => post<{ product_id?: string; status?: string }>('/api/meta/catalog/product-save', data),
+  updateInventory: (data: Body) => post<{ ok?: boolean }>('/api/meta/catalog/inventory', data),
+
+  pushPublicKey: () => get<{ public_key?: string; enabled?: boolean }>('/api/meta/push/key'),
+  pushSubscribe: (data: Body) => post<{ ok?: boolean }>('/api/meta/push/subscribe', data),
+  pushUnsubscribe: (data: Body) => post<{ ok?: boolean }>('/api/meta/push/unsubscribe', data),
 
   automations: (params: Query) => get<ApiListResponse<MetaAutomationRule>>('/api/meta/automations', params),
   saveAutomation: (data: Body) => post<MetaAutomationRule>('/api/meta/automations/save', data),

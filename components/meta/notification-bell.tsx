@@ -6,6 +6,7 @@ import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { metaApi } from '@/lib/meta/client'
+import { PushControl } from '@/components/meta/push-control'
 import { useMetaLive } from '@/hooks/use-meta-live'
 import type { MetaNotification } from '@/lib/types'
 import { cn, timeAgo } from '@/lib/utils'
@@ -188,6 +189,8 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
           ) : (
             <p className="px-3 py-6 text-center text-sm text-slate-500">No notifications yet.</p>
           )}
+
+          <PushControl />
         </div>
       ) : null}
     </div>

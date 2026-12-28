@@ -90,4 +90,13 @@ export const ERP_METHODS = {
   metaNotificationMarkRead: '/api/method/workshop.api.meta_notifications.mark_read',
   metaNotificationMarkAllRead: '/api/method/workshop.api.meta_notifications.mark_all_read',
   metaTeamAnalytics: '/api/method/workshop.api.meta_team.analytics',
+  metaAdsListCampaigns: '/api/method/workshop.api.meta_ads.list_campaigns',
+  metaAdsSaveCampaign: '/api/method/workshop.api.meta_ads.save_campaign',
+  metaAdsUpdateCampaignStatus: '/api/method/workshop.api.meta_ads.update_campaign_status',
+  metaCatalogListProducts: '/api/method/workshop.api.meta_catalog.list_products',
+  metaCatalogSaveProduct: '/api/method/workshop.api.meta_catalog.save_product',
+  metaCatalogUpdateInventory: '/api/method/workshop.api.meta_catalog.update_inventory',
+  metaPushVapidPublicKey: '/api/method/workshop.api.meta_push.vapid_public_key',
+  metaPushSubscribe: '/api/method/workshop.api.meta_push.subscribe',
+  metaPushUnsubscribe: '/api/method/workshop.api.meta_push.unsubscribe',
 } as const

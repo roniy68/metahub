@@ -257,6 +257,44 @@ export type MetaTeamAnalytics = {
   } | null
 }
 
+/** Ads campaign row from `workshop.api.meta_ads.list_campaigns`. */
+export type AdsCampaign = {
+  name?: string | null
+  campaign_id?: string | null
+  company?: string | null
+  objective?: string | null
+  status?: string | null
+  daily_budget?: number | string | null
+  currency?: string | null
+  started_at?: string | null
+  updated_at?: string | null
+  /** Inline insights when the backend includes them; loose metric map. */
+  insights?: Record<string, unknown> | null
+}
+
+/** Catalog product row from `workshop.api.meta_catalog.list_products`. */
+export type CatalogProduct = {
+  name?: string | null
+  product_id?: string | null
+  company?: string | null
+  catalog_id?: string | null
+  title?: string | null
+  description?: string | null
+  price?: number | string | null
+  currency?: string | null
+  image_url?: string | null
+  status?: string | null
+  in_stock?: boolean | number | null
+}
+
+/** Web push client state. Subscription JSON is stored server-side only; never in browser storage. */
+export type PushState = {
+  supported: boolean
+  permission: NotificationPermission | 'unsupported'
+  subscribed: boolean
+  vapidEnabled: boolean
+}
+
 export type ApiListResponse<T> = {
   data: T[]
   meta: {
