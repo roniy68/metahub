@@ -197,9 +197,9 @@ export function CallsClient() {
       </CardHeader>
       <CardContent className="space-y-3">
         {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-        <div className="overflow-auto rounded-lg border border-slate-200">
+        <div className="max-h-[60vh] overflow-auto rounded-lg border border-slate-200 lg:max-h-[calc(100svh-20rem)]">
           <Table>
-            <TableHeader>
+            <TableHeader className="sticky top-0 z-10 bg-slate-50">
               <TableRow>
                 <TableHead>Direction</TableHead>
                 <TableHead>Numbers</TableHead>

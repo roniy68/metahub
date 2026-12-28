@@ -205,7 +205,7 @@ export function LeadsClient({ currentUserId }: { currentUserId?: string }) {
               </div>
               <CardDescription className="text-xs">{stage === 'Lost' ? 'Closed without conversion' : 'Tap a card to move it'}</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2">
+            <CardContent className="max-h-[45vh] space-y-2 overflow-y-auto lg:max-h-[calc(100svh-24rem)]">
               {!columns[stage].length ? <p className="text-xs text-slate-400">No leads</p> : null}
               {columns[stage].map((row) => (
                 <div key={row.name} className="rounded-lg border border-slate-200 bg-white p-2">

@@ -1,11 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, KeyRound, RefreshCw, Rocket, Webhook, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, KeyRound, MessageSquare, RefreshCw, Rocket, Webhook, XCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SectionCard } from '@/components/section-card'
+import { PanelTabs } from '@/components/meta/panel-tabs'
 import { getApiErrorMessage } from '@/lib/api/client'
 import { useCompanyContext } from '@/hooks/use-company-context'
 import { metaApi } from '@/lib/meta/client'
@@ -16,6 +17,14 @@ function asFlag(value?: number | boolean | null | undefined): boolean {
 }
 
 const DEFAULT_WEBHOOK_FIELDS = 'messages,message_status,messaging_postbacks,leadgen,feed'
+
+/** Compact tabbed sections: only one is visible at a time to avoid long scrolls. */
+const GOLIVE_SECTIONS = [
+  { id: 'readiness', label: 'Readiness', icon: Rocket },
+  { id: 'webhooks', label: 'Webhooks', icon: Webhook },
+  { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare },
+  { id: 'token', label: 'System User token', icon: KeyRound },
+]
 
 /**
  * Go-Live Control: production-readiness checklist plus one-click actions for
@@ -38,6 +47,8 @@ export function GoliveControl() {
   const [tokenInput, setTokenInput] = useState('')
   const [tokenResult, setTokenResult] = useState<string | null>(null)
   const [tokenScope, setTokenScope] = useState<'company' | 'platform'>('company')
+  // Compact tabbed sections so the page fits the viewport without long scrolls.
+  const [section, setSection] = useState('readiness')
   // Reactive company context: follows the sidebar switcher everywhere.
   const companyContext = useCompanyContext()
 
@@ -165,6 +176,9 @@ export function GoliveControl() {
         </Button>
       </div>
 
+      <PanelTabs tabs={GOLIVE_SECTIONS} active={section} onChange={setSection} />
+
+      {section === 'readiness' ? (
       <SectionCard title="Production readiness" description="Credentials, channels, and billing. Secrets are only reported as set/unset — never as values." icon={Rocket}>
         {loading && !status ? (
           <p className="py-2 text-sm text-slate-500">Loading checklist…</p>
@@ -189,8 +203,9 @@ export function GoliveControl() {
           </ul>
         )}
       </SectionCard>
+      ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {section === 'webhooks' ? (
         <SectionCard title="App credentials & webhooks" description="Validate the Meta app pair and subscribe it to webhook fields." icon={Webhook}>
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -249,7 +264,9 @@ export function GoliveControl() {
             </div>
           </div>
         </SectionCard>
+      ) : null}
 
+      {section === 'whatsapp' ? (
         <SectionCard title="WhatsApp numbers & templates" description="Live registration and template status for the selected company's WABA channels." icon={KeyRound}>
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -330,8 +347,9 @@ export function GoliveControl() {
             ) : null}
           </div>
         </SectionCard>
-      </div>
+      ) : null}
 
+      {section === 'token' ? (
       <SectionCard title="System User token" description="Graph automation token per company. Write-only: stored server-side and never returned to this page." icon={KeyRound}>
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Token scope">
@@ -378,6 +396,7 @@ export function GoliveControl() {
           </p>
         </div>
       </SectionCard>
+      ) : null}
     </div>
   )
 }

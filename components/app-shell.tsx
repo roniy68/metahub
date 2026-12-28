@@ -413,7 +413,9 @@ export function AppShell({
           </div>
         </div>
 
-        <main className="px-3 py-5 sm:px-6 lg:px-8">{children}</main>
+        {/* Desktop: main is the single scroll container (navbar is sticky above
+            it), so viewport-fit pages can use h-full and scroll internally. */}
+        <main className="px-3 py-4 sm:px-6 lg:h-[calc(100svh-3rem)] lg:overflow-y-auto lg:px-8">{children}</main>
       </div>
     </div>
   )

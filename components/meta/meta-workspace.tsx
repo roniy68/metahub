@@ -15,6 +15,7 @@ import { CompanySetupGuide } from '@/components/meta/company-setup-guide'
 import { CatalogManager } from '@/components/meta/catalog-manager'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
+import { PanelTabs } from '@/components/meta/panel-tabs'
 import { getCompanyContext, setCompanyContext } from '@/lib/api/client'
 import { useCompanyContext } from '@/hooks/use-company-context'
 import { useMetaRealtime } from '@/hooks/use-meta-realtime'
@@ -208,41 +209,40 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   const catalogs = channels.filter((c) => c.type === 'Catalogue')
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600">Meta Business</p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">MetaHub integration</h1>
-          <p className="mt-1 text-sm text-slate-500">Connect Meta assets, manage inbox and leads, review ads, sync catalog data, and publish content through the Frappe-backed Meta contract.</p>
+    <div className="flex flex-col gap-3 lg:h-full lg:overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-600">Meta Business</p>
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">MetaHub integration</h1>
+          </div>
+          <p className="mt-0.5 truncate text-xs text-slate-500" title="Connect Meta assets, manage inbox and leads, review ads, sync catalog data, and publish content through the Frappe-backed Meta contract.">Connect Meta assets, manage inbox and leads, review ads, sync catalog data, and publish content.</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5">
             <Building2 className="size-4 text-slate-400" />
             <select className="bg-transparent text-sm font-medium text-slate-900 outline-none" value={company} onChange={(e) => { setCompany(e.target.value); setCompanyContext(e.target.value) }}>
               <option value="">Select company</option>
               {companyOptions.map((c) => <option key={c || 'none'} value={c}>{c || 'No company'}</option>)}
             </select>
           </div>
-          <Button variant="outline" onClick={() => run(load)} disabled={busy || loading}><RefreshCw className={busy || loading ? 'size-4 animate-spin' : 'size-4'} />Refresh</Button>
+          <Button variant="outline" size="sm" onClick={() => run(load)} disabled={busy || loading}><RefreshCw className={busy || loading ? 'size-4 animate-spin' : 'size-4'} />Refresh</Button>
         </div>
       </div>
 
-      {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div> : null}
-      {notice ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div> : null}
+      {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</div> : null}
+      {notice ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{notice}</div> : null}
 
-      <div className="flex flex-wrap gap-2">
-        {visibleTabs.map((t) => {
-          const Icon = t.icon
-          return <Button key={t.id} variant={tab === t.id ? 'default' : 'outline'} onClick={() => selectTab(t.id)}><Icon className="size-4" />{t.label}</Button>
-        })}
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Metric title="Channels" value={String(channels.length)} hint={`${pages.length} pages · ${instagrams.length} IG · ${whatsapps.length} WA`} icon={Globe} />
         <Metric title="Threads" value={String(threads.length)} hint="Conversation threads" icon={MessageSquare} />
         <Metric title="Lead events" value={String(leads.length)} hint="Imported Meta leads" icon={Globe} />
         <Metric title="Webhook" value={status?.webhookHealth?.waitingForFirstEvent ? 'Waiting' : status?.webhookHealth ? 'Active' : 'Unknown'} hint={status?.webhookHealth?.lastEventAt ? `Last: ${status.webhookHealth.lastEventAt}` : 'No event recorded'} icon={Webhook} />
       </div>
+
+      <PanelTabs tabs={visibleTabs.map((t) => ({ id: t.id, label: t.label, icon: t.icon }))} active={tab} onChange={(id) => selectTab(id as Tab)} />
+
+      <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
 
       {tab === 'overview' ? <TeamAnalyticsPanels company={company} /> : null}
 
@@ -291,12 +291,21 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         onSubscribe={(channel: string) => run(async () => { await metaApi.subscribeChannel({ channel }); setNotice('Subscription requested.'); await load() })}
         onSyncHistory={(channel: string, kind: string) => run(async () => { const r = await metaApi.syncHistory({ channel, kind, limit: 25 }); setNotice(`History sync complete (${r?.imported ?? 0} imported).`) })}
       /></div> : null}
+      </div>
     </div>
   )
 }
 
 function Metric({ title, value, hint, icon: Icon }: { title: string; value: string; hint: string; icon: LucideIcon }) {
-  return <Card><CardContent className="flex items-start justify-between gap-3 p-5"><div><p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{title}</p><p className="mt-2 text-2xl font-extrabold text-slate-950">{value}</p><p className="mt-1 text-xs text-slate-500">{hint}</p></div><div className="rounded-xl bg-indigo-50 p-2 text-indigo-600"><Icon className="size-5" /></div></CardContent></Card>
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/70 bg-white/70 px-3 py-2 shadow-sm backdrop-blur-xl" title={hint}>
+      <div className="shrink-0 rounded-lg bg-indigo-50 p-1.5 text-indigo-600"><Icon className="size-4" /></div>
+      <div className="min-w-0">
+        <p className="truncate text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{title}</p>
+        <p className="flex items-baseline gap-1.5"><span className="text-lg font-extrabold text-slate-950">{value}</span><span className="truncate text-[11px] text-slate-500">{hint}</span></p>
+      </div>
+    </div>
+  )
 }
 
 function Overview({ status, connections, accountName, setAccountName, loaded, isManager, onConnect, onReconnect, onSync }: {
