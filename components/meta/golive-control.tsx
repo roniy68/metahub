@@ -6,7 +6,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SectionCard } from '@/components/section-card'
-import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
+import { getApiErrorMessage } from '@/lib/api/client'
+import { useCompanyContext } from '@/hooks/use-company-context'
 import { metaApi } from '@/lib/meta/client'
 import type { GoliveStatus, GoliveTemplate, GoliveWhatsappNumber } from '@/lib/types'
 
@@ -37,14 +38,8 @@ export function GoliveControl() {
   const [tokenInput, setTokenInput] = useState('')
   const [tokenResult, setTokenResult] = useState<string | null>(null)
   const [tokenScope, setTokenScope] = useState<'company' | 'platform'>('company')
-  const [companyContext, setCompanyContext] = useState('')
-
-  useEffect(() => {
-    // Read the company context cookie after hydration (async pattern avoids
-    // synchronous setState in the effect body).
-    const timer = setTimeout(() => setCompanyContext(getCompanyContext()), 0)
-    return () => clearTimeout(timer)
-  }, [])
+  // Reactive company context: follows the sidebar switcher everywhere.
+  const companyContext = useCompanyContext()
 
   const load = useCallback(async () => {
     setLoading(true)

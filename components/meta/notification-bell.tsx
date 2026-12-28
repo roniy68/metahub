@@ -9,6 +9,7 @@ import { metaApi } from '@/lib/meta/client'
 import { PushControl } from '@/components/meta/push-control'
 import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
 import { getCompanyContext } from '@/lib/api/client'
+import { useCompanyContext } from '@/hooks/use-company-context'
 import type { MetaNotification } from '@/lib/types'
 import { cn, timeAgo } from '@/lib/utils'
 
@@ -56,9 +57,10 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
     }
   }, [])
 
-  // One cheap unread fetch on mount, then a light 60s poll while on /meta pages.
+  // One cheap unread fetch on mount and on every company switch.
+  const companyContext = useCompanyContext()
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void refreshUnread() }, [refreshUnread])
+  useEffect(() => { void refreshUnread() }, [refreshUnread, companyContext])
 
   // Near-realtime badge: the watermark pulse fires only when unread counts move.
   useMetaRealtime({

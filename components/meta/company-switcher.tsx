@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2 } from 'lucide-react'
-import { getCompanyContext, setCompanyContext } from '@/lib/api/client'
+import { setCompanyContext } from '@/lib/api/client'
+import { useCompanyContext } from '@/hooks/use-company-context'
 import { metaApi } from '@/lib/meta/client'
 import { cn } from '@/lib/utils'
 
@@ -20,7 +21,9 @@ export function CompanySwitcher({ variant = 'light' }: { variant?: 'light' | 'si
   const router = useRouter()
   const sidebar = variant === 'sidebar'
   const [companies, setCompanies] = useState<string[]>([])
-  const [active, setActive] = useState('')
+  // Reactive: follows every company-context change app-wide, including the
+  // workspace header select, so all switchers stay in sync.
+  const active = useCompanyContext()
 
   useEffect(() => {
     let cancelled = false
@@ -30,8 +33,6 @@ export function CompanySwitcher({ variant = 'light' }: { variant?: 'light' | 'si
         if (cancelled) return
         const list = status?.companies ?? []
         setCompanies(list)
-        const current = getCompanyContext()
-        setActive(current && list.includes(current) ? current : list[0] ?? '')
       })
       .catch(() => {
         if (!cancelled) setCompanies([])
@@ -42,7 +43,6 @@ export function CompanySwitcher({ variant = 'light' }: { variant?: 'light' | 'si
   }, [])
 
   function onChange(value: string) {
-    setActive(value)
     setCompanyContext(value)
     router.refresh()
   }

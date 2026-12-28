@@ -12,6 +12,7 @@ import { CallDialog } from '@/components/meta/call-dialog'
 import { ChannelBadge } from '@/components/meta/channel-identity'
 import { metaApi } from '@/lib/meta/client'
 import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
+import { useCompanyContext } from '@/hooks/use-company-context'
 import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
 import type { MetaCannedReply, MetaConversation, MetaMessage } from '@/lib/types'
 
@@ -114,10 +115,12 @@ export function InboxClient() {
     }
   }, [])
 
+  // Reload whenever the company context changes as well as on search edits.
+  const companyContext = useCompanyContext()
   useEffect(() => {
     const timer = setTimeout(() => { void load(search) }, 300)
     return () => clearTimeout(timer)
-  }, [load, search])
+  }, [load, search, companyContext])
 
   useEffect(() => {
     const timer = setTimeout(() => { void loadDetail(selectedId) }, 0)

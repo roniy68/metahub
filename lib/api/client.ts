@@ -71,13 +71,31 @@ export function clearCsrfCache() {
   csrfTokenCache = null
 }
 
+let companyMemory: string | null = null
+const companyListeners = new Set<() => void>()
+
+function notifyCompanyListeners() {
+  for (const listener of companyListeners) listener()
+}
+
+/** Subscribe to company-context changes (useSyncExternalStore compatible). */
+export function subscribeToCompanyContext(listener: () => void): () => void {
+  companyListeners.add(listener)
+  return () => companyListeners.delete(listener)
+}
+
 export function setCompanyContext(companyId: string) {
   if (typeof document === 'undefined') return
   document.cookie = `${COMPANY_COOKIE_NAME}=${encodeURIComponent(companyId)}; path=/; max-age=2592000; samesite=lax`
+  if (companyMemory !== companyId) {
+    companyMemory = companyId
+    notifyCompanyListeners()
+  }
 }
 
 export function getCompanyContext(): string {
   if (typeof document === 'undefined') return ''
+  if (companyMemory !== null) return companyMemory
   const match = document.cookie
     .split(';')
     .map((part) => part.trim())

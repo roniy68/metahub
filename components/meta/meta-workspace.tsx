@@ -15,7 +15,8 @@ import { CompanySetupGuide } from '@/components/meta/company-setup-guide'
 import { CatalogManager } from '@/components/meta/catalog-manager'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
-import { setCompanyContext } from '@/lib/api/client'
+import { getCompanyContext, setCompanyContext } from '@/lib/api/client'
+import { useCompanyContext } from '@/hooks/use-company-context'
 import { useMetaRealtime } from '@/hooks/use-meta-realtime'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, SessionUser } from '@/lib/types'
 
@@ -53,7 +54,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
       (!item.analyst || isManager || isAnalyst),
   )
   const tab = (visibleTabs.find((item) => item.id === search.get('tab'))?.id ?? visibleTabs[0]?.id ?? 'inbox') as Tab
-  const [company, setCompany] = useState(search.get('company') || user.shopIds[0] || '')
+  const [company, setCompany] = useState(search.get('company') || getCompanyContext() || user.shopIds[0] || '')
   const [status, setStatus] = useState<MetaIntegrationStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, startBusy] = useTransition()
@@ -124,6 +125,14 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
   useEffect(() => { void load(company) }, [company])
+
+  // The sidebar company switcher is the global source of truth: mirror it into
+  // local state so the workspace re-scopes (and reloads) on every switch.
+  const ctxCompany = useCompanyContext()
+  useEffect(() => {
+    const timer = setTimeout(() => { if (ctxCompany) setCompany(ctxCompany) }, 0)
+    return () => clearTimeout(timer)
+  }, [ctxCompany])
 
   // Near-realtime: heavy lists reload only when the watermark pulse shows the
   // selected company's leads/interactions/conversations actually moved.

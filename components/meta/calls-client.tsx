@@ -17,6 +17,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
+import { useCompanyContext } from '@/hooks/use-company-context'
 import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
 import { metaApi } from '@/lib/meta/client'
 import type { MetaCallNote, MetaCallRow } from '@/lib/types'
@@ -129,13 +130,14 @@ export function CallsClient() {
     }
   }, [page, search, direction, status])
 
-  // Search is debounced; filter changes reload immediately.
+  // Search is debounced; filter and company-context changes reload immediately.
+  const companyContext = useCompanyContext()
   useEffect(() => {
     const timer = setTimeout(() => {
       void load(search, direction, status)
     }, search ? 300 : 0)
     return () => clearTimeout(timer)
-  }, [load, search, direction, status])
+  }, [load, search, direction, status, companyContext])
 
   // Near-realtime: reload the call log only when the watermark pulse shows call
   // activity moved for the current company — statuses update as calls land.

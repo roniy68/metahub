@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
+import { useCompanyContext } from '@/hooks/use-company-context'
 import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
 import { metaApi } from '@/lib/meta/client'
 import { META_LEAD_STAGES, type MetaLeadAnalytics, type MetaLeadStage, type MetaLeadEvent } from '@/lib/types'
@@ -72,12 +73,14 @@ export function LeadsClient({ currentUserId }: { currentUserId?: string }) {
     }
   }, [])
 
+  // Reload whenever the company context changes as well as on filter edits.
+  const companyContext = useCompanyContext()
   useEffect(() => {
     const timer = setTimeout(() => {
       void load(search, onlyMine)
     }, search ? 300 : 0)
     return () => clearTimeout(timer)
-  }, [load, search, onlyMine])
+  }, [load, search, onlyMine, companyContext])
 
   useEffect(() => {
     const timer = setTimeout(() => { void loadAnalytics() }, 0)

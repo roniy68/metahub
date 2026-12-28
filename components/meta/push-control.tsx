@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { BellRing, BellOff, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getCompanyContext } from '@/lib/api/client'
+import { useCompanyContext } from '@/hooks/use-company-context'
 import { disablePushNotifications, enablePushNotifications, getPushState } from '@/lib/push'
 import type { PushState } from '@/lib/types'
 
@@ -25,8 +26,10 @@ export function PushControl() {
     }
   }, [])
 
+  // Refresh on mount and whenever the company context changes.
+  const companyContext = useCompanyContext()
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => { void refresh() }, [refresh, companyContext])
 
   async function toggle() {
     setBusy(true)
