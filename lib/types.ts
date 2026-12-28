@@ -371,6 +371,71 @@ export type MetaBillingStatus = {
   portal_url?: string | null
 }
 
+/**
+ * Go-Live Control readiness checklist from `workshop.api.meta_golive.get_golive_status`.
+ * Secrets only ever appear as booleans; `detail` may carry the App ID or a count.
+ */
+export type GoliveCheck = {
+  key: string
+  label: string
+  /** Backend sends 0/1. */
+  ok: number
+  detail?: string | null
+}
+
+export type GoliveStatus = {
+  /** 1 when every check passes. */
+  ready?: number | boolean | null
+  checks?: GoliveCheck[] | null
+  counts?: { channels?: number | null; whatsapp_channels?: number | null } | null
+  graph_api_version?: string | null
+}
+
+export type GoliveVerifyResult = {
+  ok?: number | boolean | null
+  app_id?: string | null
+  detail?: string | null
+}
+
+export type GoliveWebhookResult = {
+  ok?: number | boolean | null
+  fields?: string[] | null
+}
+
+export type GoliveSubscriptions = {
+  fields?: string[] | null
+}
+
+export type GoliveWhatsappNumber = {
+  id?: string | null
+  display_number?: string | null
+  verified_name?: string | null
+  code_verification_status?: string | null
+  quality_rating?: string | null
+}
+
+export type GoliveWhatsappNumbers = {
+  numbers?: GoliveWhatsappNumber[] | null
+}
+
+export type GoliveTemplate = {
+  name?: string | null
+  status?: string | null
+  category?: string | null
+  language?: string | null
+}
+
+export type GoliveTemplates = {
+  templates?: GoliveTemplate[] | null
+  total?: number | null
+}
+
+export type GoliveSystemUserResult = {
+  ok?: number | boolean | null
+  /** 1 when a token is stored, 0 when cleared. */
+  configured?: number | boolean | null
+}
+
 export type ApiListResponse<T> = {
   data: T[]
   meta: {

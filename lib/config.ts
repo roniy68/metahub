@@ -107,4 +107,11 @@ export const ERP_METHODS = {
   metaBillingStatus: '/api/method/workshop.api.meta_billing.get_status',
   metaBillingCheckout: '/api/method/workshop.api.meta_billing.create_checkout',
   metaBillingPortal: '/api/method/workshop.api.meta_billing.open_portal',
+  metaGoliveStatus: '/api/method/workshop.api.meta_golive.get_golive_status',
+  metaGoliveVerify: '/api/method/workshop.api.meta_golive.verify_app_credentials',
+  metaGoliveWebhookRegister: '/api/method/workshop.api.meta_golive.register_app_webhook',
+  metaGoliveSubscriptions: '/api/method/workshop.api.meta_golive.list_app_subscriptions',
+  metaGoliveWhatsappNumbers: '/api/method/workshop.api.meta_golive.check_whatsapp_numbers',
+  metaGoliveTemplates: '/api/method/workshop.api.meta_golive.list_templates',
+  metaGoliveSystemUserToken: '/api/method/workshop.api.meta_golive.save_system_user_token',
 } as const

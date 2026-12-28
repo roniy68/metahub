@@ -8,6 +8,7 @@ import {
   Megaphone,
   MessageSquare,
   Phone,
+  Rocket,
   ShieldCheck,
   Sparkles,
   Target,
@@ -128,6 +129,12 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Webhooks',
         href: '/meta/webhooks',
         icon: ShieldCheck,
+        roles: ['Meta Manager'],
+      },
+      {
+        label: 'Go-Live',
+        href: '/meta/golive',
+        icon: Rocket,
         roles: ['Meta Manager'],
       },
       {
