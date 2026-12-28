@@ -86,6 +86,8 @@ export const ERP_METHODS = {
   metaConfigurationStatus: '/api/method/workshop.api.communications.meta_configuration_status',
   metaListCalls: '/api/method/workshop.api.meta_calls.list_calls',
   metaInitiateCall: '/api/method/workshop.api.meta_calls.initiate_call',
+  metaCallNotes: '/api/method/workshop.api.meta_calls.list_call_notes',
+  metaCallNoteSave: '/api/method/workshop.api.meta_calls.save_call_note',
   metaNotifications: '/api/method/workshop.api.meta_notifications.list',
   metaNotificationMarkRead: '/api/method/workshop.api.meta_notifications.mark_read',
   metaNotificationMarkAllRead: '/api/method/workshop.api.meta_notifications.mark_all_read',
@@ -99,4 +101,7 @@ export const ERP_METHODS = {
   metaPushVapidPublicKey: '/api/method/workshop.api.meta_push.vapid_public_key',
   metaPushSubscribe: '/api/method/workshop.api.meta_push.subscribe',
   metaPushUnsubscribe: '/api/method/workshop.api.meta_push.unsubscribe',
+  metaBillingStatus: '/api/method/workshop.api.meta_billing.get_status',
+  metaBillingCheckout: '/api/method/workshop.api.meta_billing.create_checkout',
+  metaBillingPortal: '/api/method/workshop.api.meta_billing.open_portal',
 } as const

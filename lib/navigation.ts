@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  CreditCard,
   FileText,
   Globe,
   KeyRound,
@@ -127,6 +128,12 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Webhooks',
         href: '/meta/webhooks',
         icon: ShieldCheck,
+        roles: ['Meta Manager'],
+      },
+      {
+        label: 'Billing',
+        href: '/meta/billing',
+        icon: CreditCard,
         roles: ['Meta Manager'],
       },
       {

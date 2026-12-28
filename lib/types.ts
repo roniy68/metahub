@@ -209,10 +209,25 @@ export type MetaCallRow = {
   ended_at: string
   contact?: string | null
   error_message?: string | null
+  /** Provider recording URL when the channel exposes one; absent/null otherwise. */
+  recording_url?: string | null
 }
 
 /** Result of `workshop.api.meta_calls.initiate_call`. */
 export type MetaCallInitiateResult = { call_id?: string; status?: string }
+
+/** Call note row from `workshop.api.meta_calls.list_call_notes`. */
+export type MetaCallNote = {
+  name: string
+  call_id: string
+  body: string
+  /** Free-form URLs; backend may send a newline/comma separated string or an array. */
+  links?: string | string[] | null
+  created_by?: string | null
+  created_at?: string | null
+}
+
+export type MetaCallNoteList = ApiListResponse<MetaCallNote>
 
 export type MetaBroadcast = {
   id: string; name: string; company: string; channel: string; status: string; audienceTag?: string | null;
@@ -293,6 +308,49 @@ export type PushState = {
   permission: NotificationPermission | 'unsupported'
   subscribed: boolean
   vapidEnabled: boolean
+}
+
+/** Subscription plan on the current company's Stripe-backed subscription. */
+export type MetaBillingPlan = {
+  id?: string | null
+  name?: string | null
+  price_monthly?: number | string | null
+  currency?: string | null
+  /** Billing interval, e.g. 'month'. */
+  interval?: string | null
+}
+
+/** Current-period metered usage. Every counter may be null until metering lands. */
+export type MetaBillingUsage = {
+  messages_sent?: number | null
+  broadcasts_sent?: number | null
+  calls_initiated?: number | null
+  ai_requests?: number | null
+  period_start?: string | null
+  period_end?: string | null
+}
+
+/** Per-plan quota caps. Null/absent means unlimited or not metered yet. */
+export type MetaBillingLimits = {
+  messages?: number | null
+  broadcasts?: number | null
+  calls?: number | null
+  ai_requests?: number | null
+}
+
+/**
+ * Billing status from `workshop.api.meta_billing.get_status`. Stripe keys live in
+ * Frappe site config — nothing secret is ever returned here.
+ */
+export type MetaBillingStatus = {
+  /** Backend may send 0/1 or boolean. */
+  stripe_configured?: boolean | number | null
+  plan?: MetaBillingPlan | null
+  usage?: MetaBillingUsage | null
+  limits?: MetaBillingLimits | null
+  /** Present only when Stripe is configured. */
+  checkout_url?: string | null
+  portal_url?: string | null
 }
 
 export type ApiListResponse<T> = {

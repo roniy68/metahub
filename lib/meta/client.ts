@@ -8,9 +8,11 @@ import type {
   MetaAISettings,
   MetaAITestResult,
   MetaAutomationRule,
+  MetaBillingStatus,
   MetaBroadcast,
   MetaCannedReply,
   MetaCallInitiateResult,
+  MetaCallNoteList,
   MetaCallRow,
   MetaCompanyUser,
   MetaConnectStart,
@@ -107,6 +109,8 @@ export const metaApi = {
 
   listCalls: (params: Query) => get<ApiListResponse<MetaCallRow>>('/api/meta/calls', params),
   initiateCall: (data: Body) => post<MetaCallInitiateResult>('/api/meta/calls/initiate', data),
+  callNotes: (params: Query) => get<MetaCallNoteList>('/api/meta/calls/notes', params),
+  saveCallNote: (data: Body) => post<{ name?: string }>('/api/meta/calls/note-save', data),
 
   notifications: (params: Query) => get<MetaNotificationList>('/api/meta/notifications', params),
   markNotificationRead: (data: Body) => post<unknown>('/api/meta/notifications/read', data),
@@ -126,6 +130,10 @@ export const metaApi = {
   pushPublicKey: () => get<{ public_key?: string; enabled?: boolean }>('/api/meta/push/key'),
   pushSubscribe: (data: Body) => post<{ ok?: boolean }>('/api/meta/push/subscribe', data),
   pushUnsubscribe: (data: Body) => post<{ ok?: boolean }>('/api/meta/push/unsubscribe', data),
+
+  billingStatus: (company?: string) => get<MetaBillingStatus>('/api/meta/billing', { company }),
+  billingCheckout: (data: Body) => post<{ url?: string }>('/api/meta/billing/checkout', data),
+  billingPortal: (data: Body) => post<{ url?: string }>('/api/meta/billing/portal', data),
 
   automations: (params: Query) => get<ApiListResponse<MetaAutomationRule>>('/api/meta/automations', params),
   saveAutomation: (data: Body) => post<MetaAutomationRule>('/api/meta/automations/save', data),
