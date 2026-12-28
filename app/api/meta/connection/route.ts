@@ -11,6 +11,7 @@ const schema = z.object({
   graphApiVersion: z.string().optional(),
   appId: z.string().optional(),
   loginConfigurationId: z.string().optional(),
+  embeddedConfigId: z.string().optional(),
   appSecret: z.string().optional(),
   webhookVerifyToken: z.string().optional(),
   notes: z.string().optional(),

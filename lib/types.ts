@@ -73,9 +73,9 @@ export type MetaChannel = {
   instagramAccountId?: string | null; whatsappBusinessAccountId?: string | null; phoneNumberId?: string | null;
   phoneNumber?: string | null; metaStatus?: string | null; qualityRating?: string | null; defaultAssignee?: string | null;
 }
-export type MetaConnection = { id: string; name: string; company: string; enabled: boolean; appConfigured?: boolean; appId?: string; loginConfigurationId?: string; graphApiVersion?: string; tokenConfigured?: boolean; status?: string; lastError?: string | null }
+export type MetaConnection = { id: string; name: string; company: string; enabled: boolean; appConfigured?: boolean; appId?: string; loginConfigurationId?: string; embeddedConfigId?: string; graphApiVersion?: string; tokenConfigured?: boolean; status?: string; lastError?: string | null }
 export type MetaIntegrationStatus = {
-  companies: string[]; channels: MetaChannel[]; connections: MetaConnection[]; sharedApp?: { id:string; name:string; appId?:string; loginConfigurationId?:string; graphApiVersion?:string; configured?:boolean } | null;
+  companies: string[]; channels: MetaChannel[]; connections: MetaConnection[]; sharedApp?: { id:string; name:string; appId?:string; loginConfigurationId?:string; embeddedConfigId?:string; graphApiVersion?:string; configured?:boolean } | null;
   oauthAvailable: boolean; authorizationConfigured?: boolean; appIdConfigured?: boolean; appSecretConfigured?: boolean; loginConfigurationConfigured?: boolean; webhookTokenConfigured?: boolean;
   callbackUrl: string; leadWebhookUrl: string; oauthScopes?: string; grantedScopes?: string[]; capabilities?: Record<string, boolean>; missingCapabilities?: string[];
   capabilitySetup?: Record<string,{label:string;permissions:string[];assets:string[];action:string}>; setupSteps?: Array<{id:string;label:string;ready:boolean;action:string;external?:boolean}>;
@@ -110,6 +110,10 @@ export type MetaLoadAll = {
   backfill: { attempted: number; imported: number; skipped: number } | null
 }
 export type MetaConnectStart = { url: string; stateExpiresIn: number; redirectUri: string; connection: { id: string; name: string; company: string; status: string } }
+
+export type MetaVerifyStatus = 'ok' | 'warn' | 'fail' | 'missing' | 'pending' | 'configured'
+export type MetaVerifyCheck = { id: string; label: string; status: MetaVerifyStatus; detail: string; expected?: string | null }
+export type MetaVerifyReport = { company: string; checkedAt?: string; checks: MetaVerifyCheck[]; callbackUrl?: string; leadWebhookUrl?: string }
 
 export type MetaContact = {
   id: string; contactKey: string; company: string; channel: string; branch?: string | null;

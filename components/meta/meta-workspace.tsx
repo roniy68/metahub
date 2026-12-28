@@ -1,31 +1,32 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useMemo, useState, useTransition, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Building2, CheckCircle2, Globe, Link2, Megaphone, MessageSquare, RefreshCw, Send, ShoppingBag, Webhook, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, ExternalLink, Globe, Link2, Megaphone, MessageSquare, RefreshCw, Send, ShoppingBag, UserPlus, Webhook, XCircle, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Separator } from '@/components/ui/separator'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
 import { AdsManager } from '@/components/meta/ads-manager'
 import { CompanySetupGuide } from '@/components/meta/company-setup-guide'
 import { CatalogManager } from '@/components/meta/catalog-manager'
+import { DevConsoleGuide } from '@/components/meta/dev-console-guide'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
 import { PanelTabs } from '@/components/meta/panel-tabs'
 import { getCompanyContext, setCompanyContext } from '@/lib/api/client'
+import { useLocalStorageState } from '@/hooks/use-local-storage-state'
 import { useCompanyContext } from '@/hooks/use-company-context'
 import { useMetaRealtime } from '@/hooks/use-meta-realtime'
-import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, SessionUser } from '@/lib/types'
+import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, MetaVerifyCheck, MetaVerifyReport, SessionUser } from '@/lib/types'
 
-type Tab = 'overview' | 'inbox' | 'leads' | 'ads' | 'catalog' | 'publish' | 'setup'
+type Tab = 'overview' | 'inbox' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
 type PublishForm = { message: string; link: string; image_url: string; caption: string; reason: string; confirm: boolean }
 type ProductForm = { retailer_id: string; name: string; price: string; currency: string; availability: string; image_url: string; url: string; reason: string; confirm: boolean }
-type ProfileForm = { profileName: string; appId: string; loginConfigurationId: string; graphApiVersion: string; appSecret: string; notes: string }
-type ConnectionForm = { name: string; appId: string; loginConfigurationId: string; graphApiVersion: string; appSecret: string; webhookVerifyToken: string; notes: string }
+type ProfileForm = { profileName: string; appId: string; loginConfigurationId: string; embeddedConfigId: string; graphApiVersion: string; appSecret: string; notes: string }
+type ConnectionForm = { name: string; appId: string; loginConfigurationId: string; embeddedConfigId: string; graphApiVersion: string; appSecret: string; webhookVerifyToken: string; notes: string }
 type AdUpdateForm = { object_id: string; object_type: string; status: string; daily_budget: string; lifetime_budget: string; reason: string; confirm: boolean }
 
 /** Tab access flags: `manager` = Manager only, `content` = Manager + Meta Content, `analyst` = Manager + Meta Analyst. */
@@ -36,6 +37,7 @@ const TABS: Array<{ id: Tab; label: string; icon: LucideIcon; manager?: boolean;
   { id: 'ads', label: 'Ads & Insights', icon: Megaphone, content: true },
   { id: 'catalog', label: 'Catalog', icon: ShoppingBag, content: true },
   { id: 'publish', label: 'Publish', icon: Send, content: true },
+  { id: 'signup', label: 'Signup', icon: UserPlus, manager: true },
   { id: 'setup', label: 'Setup', icon: Webhook, manager: true },
 ]
 
@@ -78,8 +80,8 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   const [publishChannel, setPublishChannel] = useState('')
   const [publish, setPublish] = useState<PublishForm>({ message: '', link: '', image_url: '', caption: '', reason: 'MetaHub publish', confirm: false })
   const [product, setProduct] = useState<ProductForm>({ retailer_id: '', name: '', price: '', currency: 'BDT', availability: 'in stock', image_url: '', url: '', reason: 'Catalog sync', confirm: false })
-  const [profile, setProfile] = useState<ProfileForm>({ profileName: 'Shared Meta App', appId: '', loginConfigurationId: '', graphApiVersion: 'v24.0', appSecret: '', notes: '' })
-  const [connection, setConnection] = useState<ConnectionForm>({ name: '', appId: '', loginConfigurationId: '', graphApiVersion: 'v24.0', appSecret: '', webhookVerifyToken: '', notes: '' })
+  const [profile, setProfile] = useState<ProfileForm>({ profileName: 'Shared Meta App', appId: '', loginConfigurationId: '', embeddedConfigId: '', graphApiVersion: 'v24.0', appSecret: '', notes: '' })
+  const [connection, setConnection] = useState<ConnectionForm>({ name: '', appId: '', loginConfigurationId: '', embeddedConfigId: '', graphApiVersion: 'v24.0', appSecret: '', webhookVerifyToken: '', notes: '' })
   const [accountName, setAccountName] = useState('')
   const [loaded, setLoaded] = useState<MetaLoadAll | null>(null)
 
@@ -115,11 +117,11 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
       if (resolved && resolved !== company) setCompany(resolved)
       if (resolved) setCompanyContext(resolved)
       if (s?.sharedApp) {
-        setProfile((p) => ({ ...p, profileName: s.sharedApp?.name || p.profileName, appId: s.sharedApp?.appId || p.appId, loginConfigurationId: s.sharedApp?.loginConfigurationId || p.loginConfigurationId, graphApiVersion: s.sharedApp?.graphApiVersion || p.graphApiVersion }))
+        setProfile((p) => ({ ...p, profileName: s.sharedApp?.name || p.profileName, appId: s.sharedApp?.appId || p.appId, loginConfigurationId: s.sharedApp?.loginConfigurationId || p.loginConfigurationId, embeddedConfigId: s.sharedApp?.embeddedConfigId || p.embeddedConfigId, graphApiVersion: s.sharedApp?.graphApiVersion || p.graphApiVersion }))
       }
       if (s?.connections?.[0]) {
         const c = s.connections[0]
-        setConnection((p) => ({ ...p, name: c.name || p.name, appId: c.appId || p.appId, loginConfigurationId: c.loginConfigurationId || p.loginConfigurationId, graphApiVersion: c.graphApiVersion || p.graphApiVersion }))
+        setConnection((p) => ({ ...p, name: c.name || p.name, appId: c.appId || p.appId, loginConfigurationId: c.loginConfigurationId || p.loginConfigurationId, embeddedConfigId: c.embeddedConfigId || p.embeddedConfigId, graphApiVersion: c.graphApiVersion || p.graphApiVersion }))
       }
     } catch (e) { setError(err(e)) } finally { setLoading(false) }
   }
@@ -282,7 +284,9 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         await metaApi.publishPost({ channel: ch.id, channel_type: ch.type, ...publish }); setNotice('Publish request sent to backend.'); setPublish((p) => ({ ...p, message: '', caption: '', link: '', image_url: '', confirm: false }))
       })} /> : null}
 
-      {tab === 'setup' && isManager ? <div className="space-y-5"><CompanySetupGuide status={status} company={company} /><EmbeddedSignupCard company={company} onUpdated={() => { void load() }} /><Setup status={status} company={company} profile={profile} setProfile={setProfile} connection={connection} setConnection={setConnection} availableAssets={availableAssets} selectedAssets={selectedAssets} setSelectedAssets={setSelectedAssets}
+      {tab === 'signup' && isManager ? <EmbeddedSignupCard company={company} onUpdated={() => { void load() }} /> : null}
+
+      {tab === 'setup' && isManager ? <Setup status={status} company={company} profile={profile} setProfile={setProfile} connection={connection} setConnection={setConnection} availableAssets={availableAssets} selectedAssets={selectedAssets} setSelectedAssets={setSelectedAssets}
         onSaveProfile={() => run(async () => { await metaApi.saveAppProfile(profile); setNotice('Shared Meta app profile saved.'); await load() })}
         onSaveConnection={() => run(async () => { await metaApi.saveConnection({ ...connection, company }); setNotice('Meta connection saved.'); await load() })}
         onWebhook={() => run(async () => { const r = await metaApi.ensureWebhookToken({ company, connection: status?.connections?.[0]?.id }); setNotice(`Webhook callback: ${r?.callbackUrl || status?.leadWebhookUrl || ''} · Verify token: ${r?.verifyToken || 'already saved'}`); await load() })}
@@ -290,7 +294,9 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         onImport={() => run(async () => { const ids = Object.entries(selectedAssets).filter(([, v]) => v).map(([k]) => k); await metaApi.importAssets({ company, connection: status?.connections?.[0]?.id, asset_ids: ids }); setNotice('Selected assets imported.'); await load() })}
         onSubscribe={(channel: string) => run(async () => { await metaApi.subscribeChannel({ channel }); setNotice('Subscription requested.'); await load() })}
         onSyncHistory={(channel: string, kind: string) => run(async () => { const r = await metaApi.syncHistory({ channel, kind, limit: 25 }); setNotice(`History sync complete (${r?.imported ?? 0} imported).`) })}
-      /></div> : null}
+        onConnect={() => connectAccount()}
+        canEditPlatformApp={user.isAdministrator || user.isWorkshopAdmin}
+      /> : null}
       </div>
     </div>
   )
@@ -499,34 +505,130 @@ function Publish({ channels, value, onChange, form, setForm, onPublish }: {
   </CardContent></Card>
 }
 
-function Setup({ status, company, profile, setProfile, connection, setConnection, availableAssets, selectedAssets, setSelectedAssets, onSaveProfile, onSaveConnection, onWebhook, onDiscover, onImport, onSubscribe, onSyncHistory }: {
+type CredMode = 'platform' | 'custom'
+
+const WIZARD_STEPS = ['credentials', 'webhooks', 'discover', 'import'] as const
+type WizardStepId = (typeof WIZARD_STEPS)[number]
+
+function Setup({ status, company, profile, setProfile, connection, setConnection, availableAssets, selectedAssets, setSelectedAssets, onSaveProfile, onSaveConnection, onWebhook, onDiscover, onImport, onSubscribe, onSyncHistory, onConnect, canEditPlatformApp }: {
   status: MetaIntegrationStatus | null; company: string; profile: ProfileForm; setProfile: Dispatch<SetStateAction<ProfileForm>>;
   connection: ConnectionForm; setConnection: Dispatch<SetStateAction<ConnectionForm>>; availableAssets: MetaAssetOption[];
   selectedAssets: Record<string, boolean>; setSelectedAssets: Dispatch<SetStateAction<Record<string, boolean>>>;
   onSaveProfile: () => void; onSaveConnection: () => void; onWebhook: () => void; onDiscover: () => void; onImport: () => void;
-  onSubscribe: (channel: string) => void; onSyncHistory: (channel: string, kind: string) => void;
+  onSubscribe: (channel: string) => void; onSyncHistory: (channel: string, kind: string) => void; onConnect: () => void;
+  canEditPlatformApp: boolean;
 }) {
-  return <div className="space-y-5">
-    <div className="grid gap-5 lg:grid-cols-2">
-      <Card><CardHeader><CardTitle>Shared app profile</CardTitle><CardDescription>Stored in Frappe `CW Meta App Profile`. Secrets are never returned to the browser.</CardDescription></CardHeader><CardContent className="grid gap-3">
-        <Field label="Profile name" value={profile.profileName} onChange={(v: string) => setProfile({ ...profile, profileName: v })} />
-        <Field label="App ID" value={profile.appId} onChange={(v: string) => setProfile({ ...profile, appId: v })} />
-        <Field label="Login configuration ID" value={profile.loginConfigurationId} onChange={(v: string) => setProfile({ ...profile, loginConfigurationId: v })} />
-        <Field label="Graph API version" value={profile.graphApiVersion} onChange={(v: string) => setProfile({ ...profile, graphApiVersion: v })} />
-        <Field label="App secret (write-only)" value={profile.appSecret} onChange={(v: string) => setProfile({ ...profile, appSecret: v })} type="password" />
-        <Button onClick={onSaveProfile}>Save app profile</Button>
-      </CardContent></Card>
-      <Card><CardHeader><CardTitle>Company connection</CardTitle><CardDescription>Company-scoped Meta connection for {company || 'selected company'}.</CardDescription></CardHeader><CardContent className="grid gap-3">
-        <Field label="Connection name" value={connection.name} onChange={(v: string) => setConnection({ ...connection, name: v })} placeholder="Meta · Company" />
-        <Field label="App ID (optional when using shared profile)" value={connection.appId} onChange={(v: string) => setConnection({ ...connection, appId: v })} />
-        <Field label="Login configuration ID" value={connection.loginConfigurationId} onChange={(v: string) => setConnection({ ...connection, loginConfigurationId: v })} />
-        <Field label="Graph API version" value={connection.graphApiVersion} onChange={(v: string) => setConnection({ ...connection, graphApiVersion: v })} />
-        <Field label="App secret (write-only)" value={connection.appSecret} onChange={(v: string) => setConnection({ ...connection, appSecret: v })} type="password" />
-        <Button onClick={onSaveConnection}>Save connection</Button>
-      </CardContent></Card>
+  const [mode, setMode] = useLocalStorageState<CredMode>(`metahub-meta-cred-mode-${company || 'none'}`, 'platform')
+  const [manual, setManual] = useState<Record<string, boolean> | null>(null)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const [showPlatformForm, setShowPlatformForm] = useState(false)
+  const [consoleGuide, setConsoleGuide] = useState(false)
+  const [verify, setVerify] = useState<MetaVerifyReport | null>(null)
+  const [verifying, setVerifying] = useState(false)
+  const [verifyError, setVerifyError] = useState<string | null>(null)
+
+  async function runVerify() {
+    setVerifying(true)
+    setVerifyError(null)
+    try {
+      setVerify(await metaApi.verifyAppSetup({ company }))
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : 'Verification failed — check the company connection and try again.')
+    } finally {
+      setVerifying(false)
+    }
+  }
+
+  const doneMap: Record<WizardStepId, boolean> = {
+    credentials: !!(status?.appIdConfigured && status?.loginConfigurationConfigured),
+    webhooks: !!status?.webhookTokenConfigured,
+    discover: availableAssets.length > 0,
+    import: !!(status?.authorizationConfigured || (status?.channels ?? []).length),
+  }
+  const firstIncomplete = WIZARD_STEPS.find((id) => !doneMap[id])
+  const derived = Object.fromEntries(WIZARD_STEPS.map((id) => [id, id === firstIncomplete])) as Record<string, boolean>
+  const openMap = manual ?? derived
+  const doneCount = WIZARD_STEPS.filter((id) => doneMap[id]).length
+
+  function toggle(id: WizardStepId) {
+    setManual((prev) => { const base = prev ?? derived; return { ...base, [id]: !base[id] } })
+  }
+
+  return <div className="space-y-3">
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200/70 bg-white/70 px-4 py-2.5 shadow-sm backdrop-blur-xl">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-slate-900">Setup wizard{company ? <span className="font-normal text-slate-500"> · {company}</span> : null}</p>
+        <p className="text-xs text-slate-500">{doneCount} of {WIZARD_STEPS.length} steps complete — work top to bottom; finished steps collapse.</p>
+      </div>
+      <div className="h-2 w-32 overflow-hidden rounded-full bg-slate-200 sm:w-48">
+        <div className="h-full rounded-full bg-gradient-to-r from-[#0084ff] to-[#7855ff] transition-all" style={{ width: `${(doneCount / WIZARD_STEPS.length) * 100}%` }} />
+      </div>
     </div>
 
-    <Card><CardHeader><CardTitle>Webhooks and assets</CardTitle><CardDescription>Lead Ads and inbox events need Meta webhook subscription/callback configuration.</CardDescription></CardHeader><CardContent className="space-y-4">
+    <WizardStep index={1} title="App credentials" hint={mode === 'platform' ? 'Shared Meta app profile' : 'Company-specific app for this connection'} done={doneMap.credentials} open={!!openMap.credentials} onToggle={() => toggle('credentials')}>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <ModeCard selected={mode === 'platform'} onClick={() => setMode('platform')} title="Platform default app" desc="Set once by a platform administrator; every company reuses it." />
+        <ModeCard selected={mode === 'custom'} onClick={() => setMode('custom')} title="Own app for this company" desc="Company-specific App ID, secret, and login configuration." />
+      </div>
+      {mode === 'platform' ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-1.5">
+            <ConfigChip done={!!status?.appIdConfigured} label="App ID" />
+            <ConfigChip done={!!status?.appSecretConfigured} label="App secret" />
+            <ConfigChip done={!!status?.loginConfigurationConfigured} label="Login configuration" />
+          </div>
+          {status?.sharedApp ? (
+            <div className="grid gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 sm:grid-cols-3">
+              <span className="truncate"><span className="font-semibold text-slate-700">App:</span> {status.sharedApp.name}</span>
+              <span className="truncate font-mono"><span className="font-semibold text-slate-700">App ID:</span> {status.sharedApp.appId || '—'}</span>
+              <span><span className="font-semibold text-slate-700">Graph:</span> {status.sharedApp.graphApiVersion || '—'}</span>
+            </div>
+          ) : <p className="text-sm text-slate-500">No shared app profile saved yet.</p>}
+          {canEditPlatformApp ? (
+            showPlatformForm ? (
+              <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Profile name" value={profile.profileName} onChange={(v: string) => setProfile({ ...profile, profileName: v })} />
+                  <Field label="App ID" value={profile.appId} onChange={(v: string) => setProfile({ ...profile, appId: v })} />
+                  <Field label="Login configuration ID (General variation)" value={profile.loginConfigurationId} onChange={(v: string) => setProfile({ ...profile, loginConfigurationId: v })} />
+                  <Field label="Embedded signup configuration ID (WhatsApp variation)" value={profile.embeddedConfigId} onChange={(v: string) => setProfile({ ...profile, embeddedConfigId: v })} />
+                  <Field label="Graph API version" value={profile.graphApiVersion} onChange={(v: string) => setProfile({ ...profile, graphApiVersion: v })} />
+                </div>
+                <Field label="App secret (write-only)" value={profile.appSecret} onChange={(v: string) => setProfile({ ...profile, appSecret: v })} type="password" />
+                <div className="flex gap-2">
+                  <Button onClick={onSaveProfile}>Save shared app profile</Button>
+                  <Button variant="outline" onClick={() => setShowPlatformForm(false)}>Cancel</Button>
+                </div>
+              </div>
+            ) : (
+              <Button variant="outline" onClick={() => setShowPlatformForm(true)}>Edit platform app</Button>
+            )
+          ) : (
+            <p className="text-xs text-slate-500">The shared platform app is managed by a platform administrator.</p>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Connection name" value={connection.name} onChange={(v: string) => setConnection({ ...connection, name: v })} placeholder="Jetour BD · Facebook" />
+            <Field label="App ID" value={connection.appId} onChange={(v: string) => setConnection({ ...connection, appId: v })} />
+            <Field label="Login configuration ID (General variation)" value={connection.loginConfigurationId} onChange={(v: string) => setConnection({ ...connection, loginConfigurationId: v })} />
+            <Field label="Embedded signup configuration ID (WhatsApp variation)" value={connection.embeddedConfigId} onChange={(v: string) => setConnection({ ...connection, embeddedConfigId: v })} />
+            <Field label="Graph API version" value={connection.graphApiVersion} onChange={(v: string) => setConnection({ ...connection, graphApiVersion: v })} />
+          </div>
+          <Field label="App secret (write-only)" value={connection.appSecret} onChange={(v: string) => setConnection({ ...connection, appSecret: v })} type="password" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={onSaveConnection}>Save company connection</Button>
+            <Button variant="outline" onClick={() => setConsoleGuide(true)}>
+              <ExternalLink className="size-4" /> How do I set up my own Meta app?
+            </Button>
+          </div>
+          <p className="text-xs text-slate-500">Company-specific credentials take precedence for this company&apos;s OAuth connections. If your Meta app has both login variations, store the General configuration ID and the WhatsApp Embedded Signup configuration ID in their own fields.</p>
+        </div>
+      )}
+    </WizardStep>
+
+    <WizardStep index={2} title="Webhooks & callback" hint={status?.webhookTokenConfigured ? 'Verify token saved' : 'Callback URL, verify token'} done={doneMap.webhooks} open={!!openMap.webhooks} onToggle={() => toggle('webhooks')}>
       <div className="grid gap-2 text-sm">
         <Row label="Callback URL" value={status?.callbackUrl || '—'} mono />
         <Row label="Lead webhook URL" value={status?.leadWebhookUrl || '—'} mono />
@@ -534,17 +636,109 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
       </div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={onWebhook}>Generate webhook verify token</Button>
+      </div>
+      <p className="text-xs text-slate-500">Generate the token, then paste the callback URL and verify token into your Meta App dashboard → Webhooks, and subscribe to the message and lead fields.</p>
+    </WizardStep>
+
+    <WizardStep index={3} title="Discover assets" hint={availableAssets.length ? `${availableAssets.length} assets found` : 'Pages, WhatsApp numbers, ad accounts, catalogs'} done={doneMap.discover} open={!!openMap.discover} onToggle={() => toggle('discover')}>
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={onDiscover}>Discover available assets</Button>
+      </div>
+      {availableAssets.length ? <div className="max-h-56 overflow-auto rounded-lg border border-slate-200 p-2">{availableAssets.map((a: MetaAssetOption) => <label key={`${a.type}-${a.id}`} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-slate-50"><input type="checkbox" checked={!!selectedAssets[a.id]} onChange={(e) => setSelectedAssets({ ...selectedAssets, [a.id]: e.target.checked })} /><span className="font-medium">{a.name || a.id}</span><span className="text-xs text-slate-500">{a.type}</span></label>)}</div> : <p className="text-sm text-slate-500">No discovered assets loaded. Discover requires an authorized connection — complete step 4&apos;s Connect Facebook first if nothing comes back.</p>}
+    </WizardStep>
+
+    <WizardStep index={4} title="Connect, import & channels" hint={status?.authorizationConfigured || (status?.channels ?? []).length ? 'Authorized' : 'OAuth connect, import assets, subscribe'} done={doneMap.import} open={!!openMap.import} onToggle={() => toggle('import')}>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={onConnect}>Connect Facebook</Button>
         <Button variant="outline" onClick={onImport} disabled={!Object.values(selectedAssets).some(Boolean)}>Import selected assets</Button>
       </div>
-      {availableAssets.length ? <div className="max-h-56 overflow-auto rounded-lg border border-slate-200 p-2">{availableAssets.map((a: MetaAssetOption) => <label key={`${a.type}-${a.id}`} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-slate-50"><input type="checkbox" checked={!!selectedAssets[a.id]} onChange={(e) => setSelectedAssets({ ...selectedAssets, [a.id]: e.target.checked })} /><span className="font-medium">{a.name || a.id}</span><span className="text-xs text-slate-500">{a.type}</span></label>)}</div> : <p className="text-sm text-slate-500">No discovered assets loaded.</p>}
-      <Separator />
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-slate-900">Connected channels</p>
-        {(status?.channels ?? []).map((c: MetaChannel) => <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><div><p className="font-medium text-slate-900">{c.name}</p><p className="text-xs text-slate-500">{c.type} · {c.status} · {c.externalId}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => onSubscribe(c.id)}>Subscribe</Button><Button size="sm" variant="outline" onClick={() => onSyncHistory(c.id, c.type === 'WhatsApp Business Account' ? 'chats' : 'posts')}>Sync history</Button></div></div>)}
+      <p className="text-xs text-slate-500">Connect opens Facebook&apos;s consent dialog for this company; after approval the token is stored server-side and assets sync automatically.</p>
+      {(status?.channels ?? []).length ? (
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-slate-900">Connected channels</p>
+          {(status?.channels ?? []).map((c: MetaChannel) => <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"><div><p className="font-medium text-slate-900">{c.name}</p><p className="text-xs text-slate-500">{c.type} · {c.status} · {c.externalId}</p></div><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => onSubscribe(c.id)}>Subscribe</Button><Button size="sm" variant="outline" onClick={() => onSyncHistory(c.id, c.type === 'WhatsApp Business Account' ? 'chats' : 'posts')}>Sync history</Button></div></div>)}
+        </div>
+      ) : <p className="text-sm text-slate-500">No channels yet — connect an account and import assets to populate this list.</p>}
+    </WizardStep>
+
+    <div className="rounded-xl border border-slate-200/70 bg-white/70 px-4 py-3 shadow-sm backdrop-blur-xl">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-slate-900">Live verification against Meta</p>
+          <p className="text-xs text-slate-500">{verify ? `Last check ${verify.checkedAt}` : 'Confirms app credentials, webhook subscriptions, and granted scopes directly with the Graph API — this is how you verify which console steps are genuinely done.'}</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={runVerify} disabled={verifying}>
+          <RefreshCw className={`size-3.5 ${verifying ? 'animate-spin' : ''}`} />{verify ? 'Re-run checks' : 'Run checks'}
+        </Button>
       </div>
-    </CardContent></Card>
+      {verifyError ? <p className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{verifyError}</p> : null}
+      {verify ? (
+        <div className="mt-2 space-y-1.5">
+          {verify.checks.map((check) => <VerifyRow key={check.id} check={check} />)}
+        </div>
+      ) : null}
+    </div>
+
+    <div className="rounded-xl border border-slate-200/70 bg-white/70 shadow-sm backdrop-blur-xl">
+      <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setGuideOpen((v) => !v)} aria-expanded={guideOpen}>
+        <span className="min-w-0 flex-1 text-sm font-semibold text-slate-900">Platform guidance & checklist</span>
+        <Badge variant="outline">{status?.setupSteps?.filter((s) => s.ready).length ?? 0}/{status?.setupSteps?.length ?? 0} ready</Badge>
+        <ChevronDown className={`size-4 shrink-0 text-slate-400 transition ${guideOpen ? 'rotate-180' : ''}`} />
+      </button>
+      {guideOpen ? <div className="border-t border-slate-100 px-4 py-3"><CompanySetupGuide status={status} company={company} /></div> : null}
+    </div>
+
+    <DevConsoleGuide open={consoleGuide} onOpenChange={setConsoleGuide} callbackUrl={status?.callbackUrl} company={company} />
   </div>
+}
+
+function WizardStep({ index, title, hint, done, open, onToggle, children }: { index: number; title: string; hint: string; done: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <div className={`overflow-hidden rounded-xl border transition ${done ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200/70 bg-white/80 shadow-sm backdrop-blur-xl'}`}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+        <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${done ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+          {done ? <CheckCircle2 className="size-4" /> : index}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-slate-900">{title}</span>
+          {!open ? <span className="block truncate text-xs text-slate-500">{hint}</span> : null}
+        </span>
+        <ChevronDown className={`size-4 shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open ? <div className="space-y-3 border-t border-slate-100 px-4 py-3">{children}</div> : null}
+    </div>
+  )
+}
+
+function VerifyRow({ check }: { check: MetaVerifyCheck }) {
+  const tone = check.status === 'ok' ? 'text-emerald-600' : check.status === 'fail' ? 'text-red-600' : check.status === 'warn' ? 'text-amber-600' : 'text-slate-400'
+  const icon = check.status === 'ok' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : check.status === 'fail' ? <XCircle className="mt-0.5 size-4 shrink-0 text-red-600" /> : check.status === 'warn' ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" /> : <Circle className="mt-0.5 size-4 shrink-0 text-slate-400" />
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-slate-100 bg-white px-3 py-2 text-sm">
+      {icon}
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-slate-800">{check.label} <span className={`text-xs font-semibold uppercase ${tone}`}>· {check.status}</span></p>
+        <p className="text-xs text-slate-500">{check.detail}{check.expected ? <span className="text-slate-400"> ({check.expected})</span> : null}</p>
+      </div>
+    </div>
+  )
+}
+
+function ModeCard({ selected, onClick, title, desc }: { selected: boolean; onClick: () => void; title: string; desc: string }) {
+  return (
+    <button type="button" onClick={onClick} className={`rounded-xl border p-3 text-left transition ${selected ? 'border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200' : 'border-slate-200 bg-white hover:border-slate-300'}`} aria-pressed={selected}>
+      <p className="text-sm font-semibold text-slate-900">{title}</p>
+      <p className="mt-0.5 text-xs text-slate-500">{desc}</p>
+    </button>
+  )
+}
+
+function ConfigChip({ done, label }: { done: boolean; label: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${done ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-500'}`}>
+      {done ? <CheckCircle2 className="size-3" /> : <Circle className="size-3" />}{label}
+    </span>
+  )
 }
 
 function Field({ label, value, onChange, placeholder, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {

@@ -37,6 +37,7 @@ import type {
   MetaNotificationList,
   MetaTeamAnalytics,
   MetaTemplateSummary,
+  MetaVerifyReport,
   MetaWhatsAppOnboarding,
   MetaWebhookEvent,
 } from '@/lib/types'
@@ -71,6 +72,7 @@ export const metaApi = {
   connectStart: (data: Body) => post<MetaConnectStart>('/api/meta/connect/start', data),
   loadAll: (params: Query) => get<MetaLoadAll>('/api/meta/load-all', params),
   ensureWebhookToken: (data: Body) => post<{ callbackUrl?: string; verifyToken?: string }>('/api/meta/webhook-token', data),
+  verifyAppSetup: (data: Body) => post<MetaVerifyReport>('/api/meta/verify-setup', data),
   availableAssets: (company?: string, connection?: string) => get<{ assets?: MetaAssetOption[] }>('/api/meta/assets/available', { company, connection }),
   importAssets: (data: Body) => post<unknown>('/api/meta/assets/import', data),
   syncAssets: (data: Body) => post<unknown>('/api/meta/assets/sync', data),

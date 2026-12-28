@@ -15,5 +15,6 @@ export async function GET(request: NextRequest) {
   return proxyErpJson(request, ERP_METHODS.metaEmbeddedConfig, {
     method: 'GET',
     roles: ['Meta Manager'],
+    includeCompany: true,
   })
 }

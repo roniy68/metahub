@@ -31,6 +31,7 @@ Remaining before submission is **console-only work by the owner**: record screen
 | Business verification complete | Required | business.facebook.com/settings → Security Center |
 | Domain verification (TXT record) | Required for webhook/embedded flows | Business Settings → Domains |
 | Public privacy policy URL | Exists | `app/privacy-policy/page.tsx` (P-H), draft text in `13-privacy-policy-draft.md` |
+| Public terms of service URL | Exists (draft) | `app/terms/page.tsx`, content in `lib/content/terms.tsx` — placeholders must be resolved by counsel like the privacy policy |
 | Public data-deletion request page | Exists | `app/data-deletion/page.tsx` → `/api/meta/data-deletion-request` → `workshop.api.meta_deletion.request_user` (guest-accessible) |
 | Data-deletion callback route | Exists | `app/api/meta/data-deletion/route.ts` (public in `proxy.ts`; acknowledges 200, logs field names only — never identifiers) |
 | Webhook signature verification | Implemented backend-side | `crm_meta._valid_signature` (HMAC-SHA256 over raw body, `hmac.compare_digest`) |
@@ -68,11 +69,27 @@ For each permission, Meta asks "How do you use this information?" Write it in fi
 - **Retention**: `CW Meta Integration Settings.retention_days` (default 730; 0 disables) enforced by the daily cron registered from `workshop/install.py` (`ensure_retention_cron`).
 - **Storage**: secrets (app secret, access tokens) live only in Frappe doctypes (`CW Meta Integration Settings`, `CW Meta Connection`) as Password fields; never in browser storage, never logged.
 
+### 4.1 Advanced Access data-handling questionnaire (console answers)
+
+Meta shows these four questions when you click **Get Advanced Access** (e.g. on
+`public_profile` for Facebook Login for Business). They are a legal statement —
+answer truthfully. The same guidance ships in the in-app overlay
+(`components/meta/dev-console-guide.tsx`, step "Request Advanced Access + answer
+the data-handling questionnaire"):
+
+| Question | Recommended answer |
+|---|---|
+| Do you have data processors/service providers with access to Platform Data? | **Yes** — then list every real vendor: hosting provider (Vercel for MetaHub), the server hosting the Frappe ERP/DB, and any email/messaging processor actually used. Only list providers you use. |
+| Who is the person/entity responsible for all Platform Data (data controller)? | The **registered legal entity** that owns the Meta business portfolio — company name, not an individual employee. |
+| Country of the entity / where you operate | The entity's registration country (e.g. Bangladesh). Must match the Business Manager registration. |
+| Provided user personal data to public authorities in response to national security requests in the past 12 months? | Truthfully — **"No"** if you never received/responded to one. Never select a count you cannot evidence; Meta can revoke Advanced Access for misrepresentation. |
+| Which policies/processes are in place for public-authority requests? (check all) | Check only what genuinely exists. Adopt these four first (a one-page internal policy suffices), then tick exactly them: required legality review of each request; provisions to challenge unlawful requests; data-minimization policy; documentation of requests + responses/legal reasoning. |
+
 ## 5. Submission checklist
 
 1. App Dashboard → App Review → toggle each permission **On** (Live).
 2. Business verification green; domain verified.
-3. Privacy policy + data-deletion pages reachable at the production URL (no auth wall — both are in `proxy.ts` PUBLIC_PATHS).
+3. Privacy policy + terms + data-deletion pages reachable at the production URL (no auth wall — all three are in `proxy.ts` PUBLIC_PATHS). Register the URLs in the Meta console: App dashboard → Settings → Basic (privacy policy URL, terms of service URL) and App Review → User Data Deletion. The **How do I set up my own Meta app?** overlay in the Setup wizard carries copy-ready chips for all three.
 4. Record screencasts per §2; upload against each permission.
 5. Submit use-case text per §3 for each permission.
 6. Add test users (Admin role) + test app roles so reviewers can log in.

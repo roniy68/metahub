@@ -4,6 +4,7 @@ import { SESSION_COOKIE_NAME } from '@/lib/config'
 const PUBLIC_PATHS = [
   '/login',
   '/privacy-policy',
+  '/terms',
   '/data-deletion',
   '/api/auth/csrf',
   '/api/auth/login',

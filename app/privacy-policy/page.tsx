@@ -94,10 +94,15 @@ export default function PrivacyPolicyPage() {
         </div>
 
         <footer className="mt-10 flex flex-col gap-2 border-t border-slate-200 pt-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>
-            Want your personal data erased?{' '}
-            <Link href="/data-deletion" className="font-medium text-indigo-600 underline underline-offset-4 hover:text-indigo-500">
-              Request data deletion
+          <p className="flex flex-wrap gap-x-4 gap-y-1">
+            <span>
+              Want your personal data erased?{' '}
+              <Link href="/data-deletion" className="font-medium text-indigo-600 underline underline-offset-4 hover:text-indigo-500">
+                Request data deletion
+              </Link>
+            </span>
+            <Link href="/terms" className="font-medium text-indigo-600 underline underline-offset-4 hover:text-indigo-500">
+              Terms of service
             </Link>
           </p>
           <Link href="/login" className="font-medium text-slate-500 underline underline-offset-4 hover:text-slate-700">

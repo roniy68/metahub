@@ -61,6 +61,7 @@ export const ERP_METHODS = {
   metaBroadcastSave: '/api/method/workshop.api.meta_broadcasts.save_broadcast',
   metaBroadcastDispatch: '/api/method/workshop.api.meta_broadcasts.dispatch_broadcast',
   metaEnsureWebhookToken: '/api/method/workshop.api.crm_meta.ensure_webhook_token',
+  metaVerifyAppSetup: '/api/method/workshop.api.crm_meta.verify_app_setup',
   metaAvailableAssets: '/api/method/workshop.api.crm_meta.available_assets',
   metaImportAssets: '/api/method/workshop.api.crm_meta.import_assets',
   metaSyncAssets: '/api/method/workshop.api.crm_meta.sync_assets',
