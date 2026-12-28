@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
 import { CallDialog } from '@/components/meta/call-dialog'
+import { ChannelBadge } from '@/components/meta/channel-identity'
 import { metaApi } from '@/lib/meta/client'
 import { getApiErrorMessage } from '@/lib/api/client'
 import { useMetaLive } from '@/hooks/use-meta-live'
@@ -265,7 +266,10 @@ export function InboxClient() {
                       </div>
                     </div>
                     <p className="mt-1 truncate text-xs text-slate-500">{item.lastMessage || 'No messages yet'}</p>
-                    <p className="mt-1 text-[11px] text-slate-400">{item.channelType || item.channel} {item.lastMessageAt ? `· ${item.lastMessageAt}` : ''}</p>
+                    <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
+                      <ChannelBadge label={item.channelType || item.channel} />
+                      {item.lastMessageAt ? <span>· {item.lastMessageAt}</span> : null}
+                    </p>
                   </button>
                 ))}
                 {!items.length ? <p className="p-4 text-sm text-slate-500">{loading ? 'Loading conversations...' : 'No conversations found.'}</p> : null}
@@ -319,7 +323,14 @@ export function InboxClient() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>{detail?.externalConversationId || 'Select a conversation'}</CardTitle>
-              <CardDescription>{typeof detail?.contact === 'object' && detail?.contact ? `${detail.contact.displayName || detail.contact.externalUserId || 'Contact'} · ${detail.channelType || ''}` : 'Messages are loaded from the unified inbox API.'}</CardDescription>
+              <CardDescription className="flex flex-wrap items-center gap-1.5">
+                {typeof detail?.contact === 'object' && detail?.contact ? (
+                  <span>{detail.contact.displayName || detail.contact.externalUserId || 'Contact'}</span>
+                ) : (
+                  <span>Messages are loaded from the unified inbox API.</span>
+                )}
+                {detail?.channelType || detail?.channel ? <ChannelBadge label={detail.channelType || detail.channel} /> : null}
+              </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
               {conversationPhone ? (
@@ -359,7 +370,7 @@ export function InboxClient() {
           ) : null}
         </CardHeader>
         <CardContent className="flex h-[58vh] flex-col gap-3">
-          <ScrollArea className="flex-1 rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <ScrollArea className="flex-1 rounded-lg border border-slate-200 bg-[#f0f2f5] p-3">
             <div className="space-y-3">
               {messages.map((msg, index) => {
                 const outbound = msg.direction === 'Outbound'
@@ -372,7 +383,7 @@ export function InboxClient() {
                 const renderable = state?.status === 'ready' && state.dataUrl && (isImage || isAudio || isVideo)
                 return (
                   <div key={msg.id || `${outbound}-${index}`} className={`flex ${outbound ? 'justify-end' : 'justify-start'}`}>
-                    <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${outbound ? 'bg-indigo-600 text-white' : 'bg-white text-slate-900 ring-1 ring-slate-200'}`}>
+                    <div className={`max-w-[85%] px-3.5 py-2 text-sm ${outbound ? 'msg-outbound rounded-[20px] rounded-br-md' : 'msg-inbound rounded-[20px] rounded-bl-md'}`}>
                       {msg.text || msg.templateName || msg.messageType ? <p className="whitespace-pre-wrap">{msg.text || msg.templateName || msg.messageType}</p> : null}
                       {url ? (
                         <div className="mt-2 space-y-1">
@@ -405,10 +416,34 @@ export function InboxClient() {
             </div>
           </ScrollArea>
           <div className="space-y-2">
-            <Textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Reply to this conversation..." rows={3} />
+            {/* Messenger-style composer: pill input with a circular send button. */}
+            <div className="flex items-end gap-2 rounded-[22px] border border-slate-200 bg-slate-50 px-3 py-1.5 focus-within:border-[#0084ff]/50 focus-within:bg-white">
+              <Textarea
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Aa"
+                rows={1}
+                className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-sm shadow-none focus-visible:ring-0"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    void send()
+                  }
+                }}
+              />
+              <Button
+                size="icon"
+                aria-label="Send message"
+                onClick={() => void send()}
+                disabled={!selectedId || !message.trim() || loading}
+                className="size-9 shrink-0 rounded-full bg-[#0084ff] text-white hover:bg-[#0064e0] disabled:bg-slate-200 disabled:text-slate-400"
+              >
+                <Send className="size-4 -scale-x-100" />
+              </Button>
+            </div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs text-slate-500"><Tag className="size-3.5" />{detail?.tags?.length ? detail.tags.join(', ') : 'No tags'}</div>
-              <Button onClick={() => void send()} disabled={!selectedId || !message.trim() || loading}><Send className="size-4" />Send</Button>
+              <span className="text-[10px] text-slate-400">Enter to send · Shift+Enter for a new line</span>
             </div>
           </div>
         </CardContent>

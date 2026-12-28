@@ -133,4 +133,71 @@
     background-image: linear-gradient(120deg, transparent 20%, rgba(255, 255, 255, 0.18) 50%, transparent 80%);
     background-size: 220% 100%;
   }
+
+  /* ---- Meta-style glass system ---- */
+  /* Frosted panel: translucent surface + backdrop blur + hairline border. */
+  .glass {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 8px 32px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+
+  /* Dark frosted panel for the sidebar and app bar. */
+  .glass-dark {
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  /* Meta blue → violet ambient mesh used behind auth + hero surfaces. */
+  .meta-mesh {
+    background-color: #0b1426;
+    background-image:
+      radial-gradient(at 12% 18%, rgba(0, 132, 255, 0.5) 0px, transparent 55%),
+      radial-gradient(at 85% 12%, rgba(120, 85, 255, 0.42) 0px, transparent 55%),
+      radial-gradient(at 78% 85%, rgba(0, 183, 255, 0.35) 0px, transparent 55%),
+      radial-gradient(at 20% 90%, rgba(37, 211, 102, 0.28) 0px, transparent 55%);
+  }
+
+  /* Messenger-style outbound bubble gradient. */
+  .msg-outbound {
+    background: linear-gradient(135deg, #0084ff 0%, #0064e0 100%);
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  .msg-inbound {
+    background: #fff;
+    color: #050505;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Brand channel gradients (Messenger / WhatsApp / Instagram / Facebook). */
+  .channel-messenger {
+    background: linear-gradient(135deg, #00b2ff 0%, #0064e0 100%);
+    color: #fff;
+  }
+
+  .channel-whatsapp {
+    background: linear-gradient(135deg, #38ec8e 0%, #128c7e 100%);
+    color: #fff;
+  }
+
+  .channel-instagram {
+    background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%);
+    color: #fff;
+  }
+
+  .channel-facebook {
+    background: #1877f2;
+    color: #fff;
+  }
+
+  .channel-leadads {
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    color: #fff;
+  }
 }

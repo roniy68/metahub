@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { LogoutButton } from '@/components/auth/logout-button'
+import { CompanySwitcher } from '@/components/meta/company-switcher'
 import { NotificationBell } from '@/components/meta/notification-bell'
 import { ProfileMenu } from '@/components/profile-menu'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -168,6 +169,13 @@ export function AppShell({
             </>
           )}
         </div>
+
+        {/* Global company context: switches scope for the whole app. */}
+        {!rail ? (
+          <div className="px-3 pt-3">
+            <CompanySwitcher variant="sidebar" />
+          </div>
+        ) : null}
 
         <nav
           aria-label="Main navigation"

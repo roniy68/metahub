@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
 import { AdsManager } from '@/components/meta/ads-manager'
+import { CompanySetupGuide } from '@/components/meta/company-setup-guide'
 import { CatalogManager } from '@/components/meta/catalog-manager'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
@@ -257,7 +258,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         await metaApi.publishPost({ channel: ch.id, channel_type: ch.type, ...publish }); setNotice('Publish request sent to backend.'); setPublish((p) => ({ ...p, message: '', caption: '', link: '', image_url: '', confirm: false }))
       })} /> : null}
 
-      {tab === 'setup' && isManager ? <div className="space-y-5"><EmbeddedSignupCard company={company} onUpdated={() => { void load() }} /><Setup status={status} company={company} profile={profile} setProfile={setProfile} connection={connection} setConnection={setConnection} availableAssets={availableAssets} selectedAssets={selectedAssets} setSelectedAssets={setSelectedAssets}
+      {tab === 'setup' && isManager ? <div className="space-y-5"><CompanySetupGuide status={status} company={company} /><EmbeddedSignupCard company={company} onUpdated={() => { void load() }} /><Setup status={status} company={company} profile={profile} setProfile={setProfile} connection={connection} setConnection={setConnection} availableAssets={availableAssets} selectedAssets={selectedAssets} setSelectedAssets={setSelectedAssets}
         onSaveProfile={() => run(async () => { await metaApi.saveAppProfile(profile); setNotice('Shared Meta app profile saved.'); await load() })}
         onSaveConnection={() => run(async () => { await metaApi.saveConnection({ ...connection, company }); setNotice('Meta connection saved.'); await load() })}
         onWebhook={() => run(async () => { const r = await metaApi.ensureWebhookToken({ company, connection: status?.connections?.[0]?.id }); setNotice(`Webhook callback: ${r?.callbackUrl || status?.leadWebhookUrl || ''} · Verify token: ${r?.verifyToken || 'already saved'}`); await load() })}
