@@ -434,6 +434,10 @@ export type GoliveSystemUserResult = {
   ok?: number | boolean | null
   /** 1 when a token is stored, 0 when cleared. */
   configured?: number | boolean | null
+  /** 'company' when scoped to a company, 'platform' for the fallback token. */
+  scope?: 'company' | 'platform' | null
+  /** Company the token was stored against, when scope is 'company'. */
+  company?: string | null
 }
 
 export type ApiListResponse<T> = {

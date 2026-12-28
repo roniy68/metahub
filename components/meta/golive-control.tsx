@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SectionCard } from '@/components/section-card'
-import { getApiErrorMessage } from '@/lib/api/client'
+import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
 import { metaApi } from '@/lib/meta/client'
 import type { GoliveStatus, GoliveTemplate, GoliveWhatsappNumber } from '@/lib/types'
 
@@ -36,6 +36,15 @@ export function GoliveControl() {
   const [templates, setTemplates] = useState<GoliveTemplate[] | null>(null)
   const [tokenInput, setTokenInput] = useState('')
   const [tokenResult, setTokenResult] = useState<string | null>(null)
+  const [tokenScope, setTokenScope] = useState<'company' | 'platform'>('company')
+  const [companyContext, setCompanyContext] = useState('')
+
+  useEffect(() => {
+    // Read the company context cookie after hydration (async pattern avoids
+    // synchronous setState in the effect body).
+    const timer = setTimeout(() => setCompanyContext(getCompanyContext()), 0)
+    return () => clearTimeout(timer)
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -109,22 +118,21 @@ export function GoliveControl() {
     })
   }
 
-  async function saveSystemUserToken() {
+  async function saveSystemUserToken(token: string) {
     await run('token', async () => {
-      const result = await metaApi.goliveSaveSystemUserToken({ token: tokenInput.trim() })
-      setTokenResult(asFlag(result.configured) ? 'System User token stored.' : 'System User token cleared.')
+      // Company scope: omit the company key so the BFF injects the selected
+      // company context. Platform scope: send company:'' explicitly.
+      const body = tokenScope === 'company' ? { token } : { token, company: '' }
+      const result = await metaApi.goliveSaveSystemUserToken(body)
+      const scope = result.scope === 'company' ? `company “${result.company ?? companyContext}”` : 'platform-wide'
+      setTokenResult(asFlag(result.configured) ? `System User token stored for ${scope}.` : `System User token cleared for ${scope}.`)
       setTokenInput('')
       void load()
     })
   }
 
   async function clearSystemUserToken() {
-    await run('token', async () => {
-      const result = await metaApi.goliveSaveSystemUserToken({ token: '' })
-      setTokenResult(asFlag(result.configured) ? 'System User token stored.' : 'System User token cleared.')
-      setTokenInput('')
-      void load()
-    })
+    await saveSystemUserToken('')
   }
 
   return (
@@ -329,28 +337,51 @@ export function GoliveControl() {
         </SectionCard>
       </div>
 
-      <SectionCard title="System User token" description="Platform-level Graph automation token. Write-only: stored server-side and never returned to this page." icon={KeyRound}>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <Input
-            type="password"
-            value={tokenInput}
-            onChange={(event) => setTokenInput(event.target.value)}
-            placeholder="Paste System User access token (empty clears it)"
-            autoComplete="off"
-            className="h-8 font-mono text-xs"
-            disabled={busy === 'token'}
-          />
-          <Button size="sm" className="shrink-0 bg-slate-950 text-white hover:bg-slate-800" onClick={() => void saveSystemUserToken()} disabled={busy === 'token'}>
-            {busy === 'token' ? 'Saving…' : 'Save'}
-          </Button>
-          <Button size="sm" variant="outline" className="shrink-0" onClick={() => void clearSystemUserToken()} disabled={busy === 'token'}>
-            Clear
-          </Button>
+      <SectionCard title="System User token" description="Graph automation token per company. Write-only: stored server-side and never returned to this page." icon={KeyRound}>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Token scope">
+            <Button
+              size="sm"
+              variant={tokenScope === 'company' ? 'default' : 'outline'}
+              className={tokenScope === 'company' ? 'bg-slate-950 text-white hover:bg-slate-800' : ''}
+              onClick={() => setTokenScope('company')}
+              disabled={busy === 'token'}
+            >
+              Selected company
+              {companyContext ? <span className="ml-1 font-normal opacity-70">· {companyContext}</span> : null}
+            </Button>
+            <Button
+              size="sm"
+              variant={tokenScope === 'platform' ? 'default' : 'outline'}
+              className={tokenScope === 'platform' ? 'bg-slate-950 text-white hover:bg-slate-800' : ''}
+              onClick={() => setTokenScope('platform')}
+              disabled={busy === 'token'}
+            >
+              Platform-wide fallback
+            </Button>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Input
+              type="password"
+              value={tokenInput}
+              onChange={(event) => setTokenInput(event.target.value)}
+              placeholder="Paste System User access token (empty clears it)"
+              autoComplete="off"
+              className="h-8 font-mono text-xs"
+              disabled={busy === 'token'}
+            />
+            <Button size="sm" className="shrink-0 bg-slate-950 text-white hover:bg-slate-800" onClick={() => void saveSystemUserToken(tokenInput.trim())} disabled={busy === 'token'}>
+              {busy === 'token' ? 'Saving…' : 'Save'}
+            </Button>
+            <Button size="sm" variant="outline" className="shrink-0" onClick={() => void clearSystemUserToken()} disabled={busy === 'token'}>
+              Clear
+            </Button>
+          </div>
+          {tokenResult ? <p className="text-xs font-medium text-emerald-700">{tokenResult}</p> : null}
+          <p className="text-xs text-slate-500">
+            Create the token in Meta Business Settings → System Users, then paste it here. Per-company tokens let each company onboard its assets without OAuth; the platform-wide token is the fallback. Stored in a Frappe password field and only used for server-side Graph calls.
+          </p>
         </div>
-        {tokenResult ? <p className="mt-2 text-xs font-medium text-emerald-700">{tokenResult}</p> : null}
-        <p className="mt-2 text-xs text-slate-500">
-          Create the token in Meta Business Settings → System Users, then paste it here. It is stored in a Frappe password field and only used for server-side Graph calls.
-        </p>
       </SectionCard>
     </div>
   )
