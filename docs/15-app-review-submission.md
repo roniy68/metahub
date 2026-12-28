@@ -1,12 +1,26 @@
 # Meta App Review submission runbook (P-E)
 
-Date: 2026-12-28
-Companion docs: `04-meta-integration.md`, `07-meta-backend-architecture.md`, `12-golive-operations.md`, `13-privacy-policy-draft.md`, `16-embedded-signup-setup.md`.
+Date: 2026-12-28 (live status verified 2026-12-29)
+Companion docs: `04-meta-integration.md`, `07-meta-backend-architecture.md`, `12-golive-operations.md`, `13-privacy-policy-draft.md`, `16-embedded-signup-setup.md`, `18-stripe-golive-runbook.md`.
 Audience: whoever submits the Meta app for review (Business / Advanced Access owner).
 
 Everything below reflects the code as it exists in both repos:
 - Frontend: `/home/ahr/metahub` (Next.js 16 App Router, branch `STAG`)
 - Backend: `/home/ahr/cw/apps/workshop` (Frappe, branch `complete-package-v1`)
+
+## Live status (verified 2026-12-29 against `CW Meta Integration Settings`)
+
+| Item | State |
+|---|---|
+| App ID | `928897920242186` (configured; app IDs are public identifiers) |
+| App secret / access token / webhook verify token | All set (32 / 200 / 40 chars; values never leave the ERP — only booleans surface via `/meta/golive`) |
+| Graph API version on settings | `v20.0` (align with the approved Graph version after review, per §5.8) |
+| Business verification | Complete per owner (MTA business verified; one app created; WhatsApp test completed) |
+| System User token | Not yet stored — save it from Go-Live Control (`/meta/golive`, write-only field) |
+| Embedded signup | Not activated (`embedded_config_id` empty) — see `16-embedded-signup-setup.md` |
+| Go-Live Control page | Available for pre-submission verification (backend `workshop.api.meta_golive`, 22 tests) |
+
+Remaining before submission is **console-only work by the owner**: record screencasts (§2), paste use-case texts (§3), toggle permissions live (§5), add reviewer test users (§5.6).
 
 ---
 
