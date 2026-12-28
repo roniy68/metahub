@@ -17,6 +17,8 @@ import type {
   MetaCompanyUser,
   MetaConnectStart,
   MetaContact,
+  MetaEmbeddedConfig,
+  MetaEmbeddedExchangeResult,
   MetaConversation,
   MetaConversationThread,
   MetaIntegrationStatus,
@@ -106,6 +108,8 @@ export const metaApi = {
 
   createTemplate: (data: Body) => post<MetaTemplateSummary>('/api/meta/templates/create', data),
   onboarding: (params: Query) => get<MetaWhatsAppOnboarding>('/api/meta/onboarding', params),
+  embeddedConfig: () => get<MetaEmbeddedConfig>('/api/meta/onboarding/embedded-config'),
+  embeddedExchange: (data: Body) => post<MetaEmbeddedExchangeResult>('/api/meta/onboarding/embedded-exchange', data),
 
   listCalls: (params: Query) => get<ApiListResponse<MetaCallRow>>('/api/meta/calls', params),
   initiateCall: (data: Body) => post<MetaCallInitiateResult>('/api/meta/calls/initiate', data),

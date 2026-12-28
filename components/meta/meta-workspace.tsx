@@ -12,6 +12,7 @@ import { Separator } from '@/components/ui/separator'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
 import { AdsManager } from '@/components/meta/ads-manager'
 import { CatalogManager } from '@/components/meta/catalog-manager'
+import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
 import { setCompanyContext } from '@/lib/api/client'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, SessionUser } from '@/lib/types'
@@ -256,7 +257,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         await metaApi.publishPost({ channel: ch.id, channel_type: ch.type, ...publish }); setNotice('Publish request sent to backend.'); setPublish((p) => ({ ...p, message: '', caption: '', link: '', image_url: '', confirm: false }))
       })} /> : null}
 
-      {tab === 'setup' && isManager ? <Setup status={status} company={company} profile={profile} setProfile={setProfile} connection={connection} setConnection={setConnection} availableAssets={availableAssets} selectedAssets={selectedAssets} setSelectedAssets={setSelectedAssets}
+      {tab === 'setup' && isManager ? <div className="space-y-5"><EmbeddedSignupCard company={company} onUpdated={() => { void load() }} /><Setup status={status} company={company} profile={profile} setProfile={setProfile} connection={connection} setConnection={setConnection} availableAssets={availableAssets} selectedAssets={selectedAssets} setSelectedAssets={setSelectedAssets}
         onSaveProfile={() => run(async () => { await metaApi.saveAppProfile(profile); setNotice('Shared Meta app profile saved.'); await load() })}
         onSaveConnection={() => run(async () => { await metaApi.saveConnection({ ...connection, company }); setNotice('Meta connection saved.'); await load() })}
         onWebhook={() => run(async () => { const r = await metaApi.ensureWebhookToken({ company, connection: status?.connections?.[0]?.id }); setNotice(`Webhook callback: ${r?.callbackUrl || status?.leadWebhookUrl || ''} · Verify token: ${r?.verifyToken || 'already saved'}`); await load() })}
@@ -264,7 +265,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         onImport={() => run(async () => { const ids = Object.entries(selectedAssets).filter(([, v]) => v).map(([k]) => k); await metaApi.importAssets({ company, connection: status?.connections?.[0]?.id, asset_ids: ids }); setNotice('Selected assets imported.'); await load() })}
         onSubscribe={(channel: string) => run(async () => { await metaApi.subscribeChannel({ channel }); setNotice('Subscription requested.'); await load() })}
         onSyncHistory={(channel: string, kind: string) => run(async () => { const r = await metaApi.syncHistory({ channel, kind, limit: 25 }); setNotice(`History sync complete (${r?.imported ?? 0} imported).`) })}
-      /> : null}
+      /></div> : null}
     </div>
   )
 }

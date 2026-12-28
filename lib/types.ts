@@ -190,6 +190,24 @@ export type MetaWhatsAppOnboarding = {
   notes?: string | null
 }
 
+/** Payload of `workshop.api.meta_onboarding.get_embedded_config`. */
+export type MetaEmbeddedConfig = {
+  enabled?: boolean | number | null
+  config_id?: string | null
+  app_id?: string | null
+  version?: string | null
+}
+
+/** Result of `workshop.api.meta_onboarding.embedded_exchange`. */
+export type MetaEmbeddedExchangeResult = {
+  ok?: boolean
+  business_id?: string | null
+  waba_id?: string | null
+  phone_number_id?: string | null
+  status?: string | null
+  notes?: string | null
+}
+
 export type MetaTemplateSummary = { id?: string; status?: string; category?: string; language?: string }
 
 /** Call log row from `workshop.api.meta_calls.list_calls`. */
