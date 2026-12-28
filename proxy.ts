@@ -3,10 +3,13 @@ import { SESSION_COOKIE_NAME } from '@/lib/config'
 
 const PUBLIC_PATHS = [
   '/login',
+  '/privacy-policy',
+  '/data-deletion',
   '/api/auth/csrf',
   '/api/auth/login',
   '/api/auth/me',
   '/api/auth/logout',
+  '/api/meta/data-deletion-request',
 ]
 
 /**

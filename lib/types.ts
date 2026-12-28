@@ -406,6 +406,17 @@ export type RegistrationOcrResult = {
   needsRetake: boolean
 }
 
+/**
+ * Response of the public data-deletion request flow
+ * (`workshop.api.meta_deletion.request_user` via /api/meta/data-deletion-request).
+ * Backend P-H owns rate limiting + identity verification.
+ */
+export type MetaDeletionTicket = {
+  ok: boolean
+  ticket: string
+  notes?: string | null
+}
+
 export type QueryValue = string | number | boolean | null | undefined
 
 export type RequestOptions = {

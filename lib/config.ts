@@ -103,6 +103,7 @@ export const ERP_METHODS = {
   metaPushVapidPublicKey: '/api/method/workshop.api.meta_push.vapid_public_key',
   metaPushSubscribe: '/api/method/workshop.api.meta_push.subscribe',
   metaPushUnsubscribe: '/api/method/workshop.api.meta_push.unsubscribe',
+  metaDeletionRequestUser: '/api/method/workshop.api.meta_deletion.request_user',
   metaBillingStatus: '/api/method/workshop.api.meta_billing.get_status',
   metaBillingCheckout: '/api/method/workshop.api.meta_billing.create_checkout',
   metaBillingPortal: '/api/method/workshop.api.meta_billing.open_portal',

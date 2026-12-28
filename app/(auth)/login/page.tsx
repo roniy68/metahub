@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { LoginForm } from '@/components/auth/login-form'
 import { getServerAuthSession } from '@/lib/auth/session'
@@ -45,8 +46,23 @@ export default async function LoginPage({
           <LoginForm next={safeNextPath(next, '/dashboard')} />
         </CardContent>
 
-        <CardFooter className="justify-center border-t border-slate-100 bg-slate-50 px-8 py-4 text-xs font-medium tracking-wide text-slate-400 uppercase">
-          MetaHub Platform
+        <CardFooter className="flex-col gap-2 border-t border-slate-100 bg-slate-50 px-8 py-4 text-xs font-medium tracking-wide text-slate-400 uppercase">
+          <span>MetaHub Platform</span>
+          <span className="flex items-center gap-3 normal-case">
+            <Link
+              href="/privacy-policy"
+              className="text-slate-400 underline-offset-4 hover:text-slate-600 hover:underline"
+            >
+              Privacy policy
+            </Link>
+            <span aria-hidden>·</span>
+            <Link
+              href="/data-deletion"
+              className="text-slate-400 underline-offset-4 hover:text-slate-600 hover:underline"
+            >
+              Request data deletion
+            </Link>
+          </span>
         </CardFooter>
       </Card>
     </main>
