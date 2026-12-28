@@ -16,7 +16,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { getApiErrorMessage } from '@/lib/api/client'
+import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
+import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
 import { metaApi } from '@/lib/meta/client'
 import type { MetaCallNote, MetaCallRow } from '@/lib/types'
 
@@ -84,9 +85,9 @@ export function CallsClient() {
   /** Row whose call-notes sheet is open. */
   const [notesFor, setNotesFor] = useState<MetaCallRow | null>(null)
 
-  const load = useCallback(async (term: string, dir: string, stat: string) => {
-    setLoading(true)
-    setError('')
+  const load = useCallback(async (term: string, dir: string, stat: string, silent = false) => {
+    if (!silent) setLoading(true)
+    if (!silent) setError('')
     try {
       const res = await metaApi.listCalls({
         page: 1,
@@ -101,9 +102,9 @@ export function CallsClient() {
       setTotal(res.meta?.total ?? data.length)
       setExpanded('')
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      if (!silent) setError(getApiErrorMessage(err))
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [])
 
@@ -135,6 +136,17 @@ export function CallsClient() {
     }, search ? 300 : 0)
     return () => clearTimeout(timer)
   }, [load, search, direction, status])
+
+  // Near-realtime: reload the call log only when the watermark pulse shows call
+  // activity moved for the current company — statuses update as calls land.
+  useMetaRealtime({
+    enabled: true,
+    onChange: (changed) => {
+      const ctx = getCompanyContext()
+      if (ctx && !movedSignals(changed, 'calls', ctx)) return
+      void load(search, direction, status, true)
+    },
+  })
 
   return (
     <Card>

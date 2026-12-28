@@ -7,7 +7,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { metaApi } from '@/lib/meta/client'
 import { PushControl } from '@/components/meta/push-control'
-import { useMetaLive } from '@/hooks/use-meta-live'
+import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
+import { getCompanyContext } from '@/lib/api/client'
 import type { MetaNotification } from '@/lib/types'
 import { cn, timeAgo } from '@/lib/utils'
 
@@ -59,7 +60,15 @@ export function NotificationBell({ triggerClassName }: { triggerClassName?: stri
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void refreshUnread() }, [refreshUnread])
 
-  useMetaLive(refreshUnread, { enabled: onMetaPages, intervalMs: 60_000 })
+  // Near-realtime badge: the watermark pulse fires only when unread counts move.
+  useMetaRealtime({
+    enabled: onMetaPages,
+    onChange: (changed) => {
+      const ctx = getCompanyContext()
+      if (ctx && !movedSignals(changed, 'notifications', ctx)) return
+      void refreshUnread()
+    },
+  })
 
   // Close the panel on outside click or Escape.
   useEffect(() => {

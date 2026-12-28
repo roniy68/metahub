@@ -11,8 +11,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { CallDialog } from '@/components/meta/call-dialog'
 import { ChannelBadge } from '@/components/meta/channel-identity'
 import { metaApi } from '@/lib/meta/client'
-import { getApiErrorMessage } from '@/lib/api/client'
-import { useMetaLive } from '@/hooks/use-meta-live'
+import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
+import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
 import type { MetaCannedReply, MetaConversation, MetaMessage } from '@/lib/types'
 
 /** Hard cap on how many remote attachments we render inline per conversation. */
@@ -129,14 +129,17 @@ export function InboxClient() {
     return () => clearTimeout(timer)
   }, [loadCannedReplies])
 
-  // Live updates: refresh the list + unread counts while the tab is visible.
-  useMetaLive(
-    useCallback(() => {
+  // Near-realtime: heavy reloads fire only when the watermark pulse shows the
+  // current company's conversations moved — no blind 20s refetches.
+  useMetaRealtime({
+    enabled: true,
+    onChange: (changed) => {
+      const ctx = getCompanyContext()
+      if (ctx && !movedSignals(changed, 'conversations', ctx)) return
       void load(search, true)
       if (selectedId) void loadDetail(selectedId, true)
-    }, [load, search, selectedId, loadDetail]),
-    { enabled: true },
-  )
+    },
+  })
 
   async function send() {
     if (!selectedId || !message.trim()) return

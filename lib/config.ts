@@ -30,6 +30,7 @@ export const ERP_METHODS = {
   registrationOcr: '/api/method/workshop.api.ocr.registration_plate',
   uploadFile: '/api/method/upload_file',
   metaIntegrationStatus: '/api/method/workshop.api.crm_meta.integration_status',
+  metaRealtimePulse: '/api/method/workshop.api.meta_realtime.realtime_pulse',
   metaSaveConnection: '/api/method/workshop.api.crm_meta.save_connection',
   metaSaveAppProfile: '/api/method/workshop.api.crm_meta.save_app_profile',
   metaOauthStart: '/api/method/workshop.api.crm_meta.oauth_start',

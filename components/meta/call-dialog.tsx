@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Phone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -19,6 +19,11 @@ type CallDialogProps = {
 
 type ChannelOption = { id: string; name: string }
 
+/** Call-log statuses that mean no further transition is expected. */
+const TERMINAL_STATUSES = new Set(['ended', 'missed', 'failed'])
+const STATUS_POLL_INTERVAL_MS = 3_000
+const STATUS_POLL_MAX_ATTEMPTS = 20
+
 /**
  * Click-to-call dialog: pick a WhatsApp-type channel and initiate an outbound
  * call through the ERP `meta_calls.initiate_call` bridge. Shared by the
@@ -34,6 +39,47 @@ export function CallDialog({ open, onOpenChange, phone, label }: CallDialogProps
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<{ callId: string; status: string } | null>(null)
+  /** Live status of the in-flight call, polled from the call log until terminal. */
+  const [liveStatus, setLiveStatus] = useState('')
+  const [polling, setPolling] = useState(false)
+  const pollRef = useRef<number | null>(null)
+
+  const stopStatusPolling = useCallback(() => {
+    if (pollRef.current !== null) {
+      window.clearInterval(pollRef.current)
+      pollRef.current = null
+      setPolling(false)
+    }
+  }, [])
+
+  // Never leave a poll running when the dialog closes or unmounts.
+  useEffect(() => {
+    if (!open) stopStatusPolling()
+    return stopStatusPolling
+  }, [open, stopStatusPolling])
+
+  /** Poll the call log for this call's status until it goes terminal. */
+  const startStatusPolling = useCallback((callId: string) => {
+    stopStatusPolling()
+    if (!callId) return
+    let attempts = 0
+    setPolling(true)
+    pollRef.current = window.setInterval(() => {
+      attempts += 1
+      metaApi
+        .listCalls({ page: 1, page_size: 1, search: callId })
+        .then((res) => {
+          const row = res.data?.[0]
+          const status = row?.status ?? ''
+          if (status) setLiveStatus(status)
+          if (TERMINAL_STATUSES.has(status) || attempts >= STATUS_POLL_MAX_ATTEMPTS) stopStatusPolling()
+        })
+        .catch(() => {
+          // Transient poll failures stay quiet; the attempt cap ends polling.
+          if (attempts >= STATUS_POLL_MAX_ATTEMPTS) stopStatusPolling()
+        })
+    }, STATUS_POLL_INTERVAL_MS)
+  }, [stopStatusPolling])
 
   // WhatsApp-type channels are loaded once, on first open.
   useEffect(() => {
@@ -65,6 +111,8 @@ export function CallDialog({ open, onOpenChange, phone, label }: CallDialogProps
     try {
       const res = await metaApi.initiateCall({ channel, to: to.trim() })
       setResult({ callId: res?.call_id ?? '', status: res?.status ?? '' })
+      setLiveStatus(res?.status ?? '')
+      startStatusPolling(res?.call_id ?? '')
     } catch (err) {
       setError(getApiErrorMessage(err))
     } finally {
@@ -111,7 +159,8 @@ export function CallDialog({ open, onOpenChange, phone, label }: CallDialogProps
           {result ? (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
               Call initiated
-              {result.status ? ` — status: ${result.status}` : ''}
+              {liveStatus || result.status ? ` — status: ${liveStatus || result.status}` : ''}
+              {polling ? <span className="ml-1 inline-block size-2 animate-pulse rounded-full bg-emerald-500 align-middle" /> : null}
               {result.callId ? <span className="font-mono"> · {result.callId}</span> : null}
             </div>
           ) : null}

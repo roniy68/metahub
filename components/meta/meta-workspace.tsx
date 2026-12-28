@@ -16,6 +16,7 @@ import { CatalogManager } from '@/components/meta/catalog-manager'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
 import { setCompanyContext } from '@/lib/api/client'
+import { useMetaRealtime } from '@/hooks/use-meta-realtime'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, SessionUser } from '@/lib/types'
 
 type Tab = 'overview' | 'inbox' | 'leads' | 'ads' | 'catalog' | 'publish' | 'setup'
@@ -123,6 +124,21 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps
   useEffect(() => { void load(company) }, [company])
+
+  // Near-realtime: heavy lists reload only when the watermark pulse shows the
+  // selected company's leads/interactions/conversations actually moved.
+  useMetaRealtime({
+    enabled: true,
+    onChange: (changed) => {
+      const relevant = changed.filter((c) => !company || c.company === company)
+      if (!relevant.length) return
+      const signals = new Set(relevant.flatMap((c) => c.signals))
+      if (signals.has('leadEvents') || signals.has('interactions') || signals.has('conversations')) {
+        void metaApi.threads({ company: company || undefined, page_size: 25 }).then((r) => setThreads(r?.data ?? [])).catch(() => {})
+        void metaApi.leads({ company: company || undefined, page_size: 25 }).then((r) => setLeads(r?.data ?? [])).catch(() => {})
+      }
+    },
+  })
 
   useEffect(() => {
     if (search.get('connected') === null) return
