@@ -10,6 +10,9 @@ const PUBLIC_PATHS = [
   '/api/auth/me',
   '/api/auth/logout',
   '/api/meta/data-deletion-request',
+  // Meta's servers POST deletion callbacks here; they send no session cookie,
+  // so this route must stay public (signature verification happens ERP-side).
+  '/api/meta/data-deletion',
 ]
 
 /**
