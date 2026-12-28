@@ -52,7 +52,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
       (!item.analyst || isManager || isAnalyst),
   )
   const tab = (visibleTabs.find((item) => item.id === search.get('tab'))?.id ?? visibleTabs[0]?.id ?? 'inbox') as Tab
-  const [company, setCompany] = useState(search.get('company') || '')
+  const [company, setCompany] = useState(search.get('company') || user.shopIds[0] || '')
   const [status, setStatus] = useState<MetaIntegrationStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, startBusy] = useTransition()
@@ -94,9 +94,20 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
   async function load(nextCompany = company) {
     setLoading(true); setError(null)
+    // Optimistic company: fetch everything in parallel, reconciling only if the
+    // status response reveals a different first company than we guessed.
+    const optimistic = nextCompany || user.shopIds[0] || ''
     try {
-      const s = isManager || isContent ? await metaApi.status(nextCompany || undefined).catch((e) => { setError(err(e)); return null }) : null
+      const [s, t, l, u] = await Promise.all([
+        (isManager || isContent) ? metaApi.status(nextCompany || undefined).catch((e) => { setError(err(e)); return null }) : Promise.resolve(null),
+        metaApi.threads({ company: optimistic || undefined, page_size: 25 }).catch((e) => { setError((cur) => cur || err(e)); return { data: [] as MetaConversationThread[] } }),
+        metaApi.leads({ company: optimistic || undefined, page_size: 25 }).catch((e) => { setError((cur) => cur || err(e)); return { data: [] as MetaLeadEvent[] } }),
+        (isManager && optimistic) ? metaApi.companyUsers({ company: optimistic }).catch(() => null) : Promise.resolve(null),
+      ])
       setStatus(s)
+      setThreads(t?.data ?? [])
+      setLeads(l?.data ?? [])
+      setUsers(u?.data ?? [])
       const resolved = nextCompany || s?.companies?.[0] || user.shopIds[0] || ''
       if (resolved && resolved !== company) setCompany(resolved)
       if (resolved) setCompanyContext(resolved)
@@ -106,18 +117,6 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
       if (s?.connections?.[0]) {
         const c = s.connections[0]
         setConnection((p) => ({ ...p, name: c.name || p.name, appId: c.appId || p.appId, loginConfigurationId: c.loginConfigurationId || p.loginConfigurationId, graphApiVersion: c.graphApiVersion || p.graphApiVersion }))
-      }
-      const [t, l] = await Promise.all([
-        metaApi.threads({ company: resolved || undefined, page_size: 25 }).catch((e) => { setError((cur) => cur || err(e)); return { data: [] as MetaConversationThread[] } }),
-        metaApi.leads({ company: resolved || undefined, page_size: 25 }).catch((e) => { setError((cur) => cur || err(e)); return { data: [] as MetaLeadEvent[] } }),
-      ])
-      setThreads(t?.data ?? [])
-      setLeads(l?.data ?? [])
-      if (isManager && resolved) {
-        const u = await metaApi.companyUsers({ company: resolved }).catch(() => null)
-        setUsers(u?.data ?? [])
-      } else {
-        setUsers([])
       }
     } catch (e) { setError(err(e)) } finally { setLoading(false) }
   }
