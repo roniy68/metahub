@@ -8,5 +8,5 @@ export async function GET(request: NextRequest) {
   // list of companies the session may reach only when no `company` param is sent.
   // Injecting the context cookie would pin the response to a single company and
   // permanently hide the company switcher.
-  return proxyErpJson(request, ERP_METHODS.metaIntegrationStatus, { method: 'GET', roles: ['Meta Manager', 'Meta Content', 'Meta Analyst'] })
+  return proxyErpJson(request, ERP_METHODS.metaIntegrationStatus, { method: 'GET', roles: ['Meta Manager', 'Meta Agent', 'Meta Content', 'Meta Analyst'] })
 }

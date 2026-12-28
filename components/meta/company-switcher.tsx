@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils'
 /**
  * Agency-mode company switcher. The company context cookie is global: every
  * browser request carries it as `X-CW-Company`, so switching here re-scopes the
- * whole app, not just Meta pages. Hidden when there is zero or one company.
+ * whole app, not just Meta pages. Always visible in the sidebar; shows a
+ * "No company scope" placeholder when the session cannot reach any company.
  *
  * `variant="sidebar"` renders the dark frosted treatment used at the top of the
  * left sidebar; the default light treatment suits page headers.
@@ -39,8 +40,6 @@ export function CompanySwitcher({ variant = 'light' }: { variant?: 'light' | 'si
       cancelled = true
     }
   }, [])
-
-  if (companies.length <= 1) return null
 
   function onChange(value: string) {
     setActive(value)
@@ -76,6 +75,7 @@ export function CompanySwitcher({ variant = 'light' }: { variant?: 'light' | 'si
         value={active}
         onChange={(e) => onChange(e.target.value)}
       >
+        {companies.length === 0 ? <option value="">No company scope</option> : null}
         {companies.map((company) => (
           <option key={company} value={company} className="text-slate-900">
             {company}
