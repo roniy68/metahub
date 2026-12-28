@@ -6,7 +6,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { getApiErrorMessage } from '@/lib/api/client'
+import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
+import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
 import { metaApi } from '@/lib/meta/client'
 import { META_LEAD_STAGES, type MetaLeadAnalytics, type MetaLeadStage, type MetaLeadEvent } from '@/lib/types'
 
@@ -44,9 +45,9 @@ export function LeadsClient({ currentUserId }: { currentUserId?: string }) {
   const [overrides, setOverrides] = useState<Record<string, MetaLeadStage>>({})
   const [moving, setMoving] = useState<string>('')
 
-  const load = useCallback(async (term: string, mine: boolean) => {
-    setLoading(true)
-    setError('')
+  const load = useCallback(async (term: string, mine: boolean, silent = false) => {
+    if (!silent) setLoading(true)
+    if (!silent) setError('')
     try {
       const res = await metaApi.leads({
         page: 1,
@@ -56,9 +57,9 @@ export function LeadsClient({ currentUserId }: { currentUserId?: string }) {
       })
       setRows(res.data ?? [])
     } catch (err) {
-      setError(getApiErrorMessage(err))
+      if (!silent) setError(getApiErrorMessage(err))
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [currentUserId])
 
@@ -82,6 +83,18 @@ export function LeadsClient({ currentUserId }: { currentUserId?: string }) {
     const timer = setTimeout(() => { void loadAnalytics() }, 0)
     return () => clearTimeout(timer)
   }, [loadAnalytics])
+
+  // Near-realtime: the board refreshes only when the watermark pulse shows new
+  // lead activity for the current company.
+  useMetaRealtime({
+    enabled: true,
+    onChange: (changed) => {
+      const ctx = getCompanyContext()
+      if (ctx && !movedSignals(changed, 'leadEvents', ctx)) return
+      void load(search, onlyMine, true)
+      void loadAnalytics()
+    },
+  })
 
   const stageOf = useCallback(
     (row: MetaLeadEvent): MetaLeadStage => overrides[row.name] ?? normalizeStage(row.stage),
