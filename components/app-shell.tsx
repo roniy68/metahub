@@ -112,7 +112,7 @@ export function AppShell({
     const rail = !mobile && collapsed
 
     return (
-      <div className="flex h-full flex-col bg-[#0F172A] text-slate-300">
+      <div className="sidebar-mesh flex h-full flex-col text-slate-300">
         <div
           className={cn(
             'flex h-14 shrink-0 items-center border-b border-white/10',
@@ -290,9 +290,9 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-svh bg-[#F8F9FC] text-slate-900">
+    <div className="meta-app-bg min-h-svh text-slate-900">
       {/* Mobile app bar */}
-      <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b border-white/10 bg-[#0F172A]/95 px-2 text-white backdrop-blur lg:hidden">
+      <div className="sidebar-mesh fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b border-white/10 px-2 text-white backdrop-blur lg:hidden">
         <Button
           type="button"
           variant="ghost"
@@ -371,7 +371,7 @@ export function AppShell({
         )}
       >
         {/* Dynamic page context navbar */}
-        <div className="sticky top-14 z-30 flex h-12 items-center gap-3 border-b border-slate-200 bg-white/90 px-3 backdrop-blur sm:px-6 lg:top-0">
+        <div className="sticky top-14 z-30 flex h-12 items-center gap-3 border-b border-white/60 bg-white/60 px-3 shadow-[0_1px_12px_rgba(15,23,42,0.04)] backdrop-blur-xl sm:px-6 lg:top-0">
           <nav aria-label="Page context" className="flex min-w-0 items-center gap-2 text-xs">
             <span className="hidden font-semibold text-slate-500 sm:inline">
               MetaHub

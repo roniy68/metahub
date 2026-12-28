@@ -13,11 +13,12 @@ export function StatCard({ label, value, hint, icon: Icon, className }: StatCard
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-5 text-white shadow-lg ring-1 ring-white/10',
+        'relative overflow-hidden rounded-xl bg-gradient-to-br from-[#0b1426] via-slate-900 to-indigo-950 p-5 text-white shadow-xl shadow-indigo-500/20 ring-1 ring-white/10',
         className,
       )}
     >
-      <div className="pointer-events-none absolute -top-10 -right-10 size-28 rounded-full bg-indigo-500/25 blur-2xl" />
+      <div className="pointer-events-none absolute -top-10 -right-10 size-28 rounded-full bg-[#0084ff]/30 blur-2xl" />
+      <div className="pointer-events-none absolute -bottom-12 -left-8 size-24 rounded-full bg-[#7855ff]/25 blur-2xl" />
       <div className="relative flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>

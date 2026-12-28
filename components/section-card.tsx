@@ -20,8 +20,13 @@ export function SectionCard({
   contentClassName,
 }: SectionCardProps) {
   return (
-    <Card className={cn('gap-0 shadow-sm', className)}>
-      <CardHeader className="border-b border-slate-100 px-5 py-4">
+    <Card
+      className={cn(
+        'gap-0 bg-white/70 shadow-lg shadow-indigo-500/[0.07] ring-white/60 backdrop-blur-xl',
+        className,
+      )}
+    >
+      <CardHeader className="border-b border-slate-100/80 px-5 py-4">
         <div className="flex items-center gap-3">
           {Icon ? (
             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">

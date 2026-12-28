@@ -152,6 +152,41 @@
     border: 1px solid rgba(255, 255, 255, 0.08);
   }
 
+  /* Light app canvas: soft Meta-blue/violet wash so glass surfaces read as glass. */
+  .meta-app-bg {
+    background-color: #f4f7fd;
+    background-image:
+      radial-gradient(at 8% 0%, rgba(0, 132, 255, 0.14) 0px, transparent 42%),
+      radial-gradient(at 92% 8%, rgba(120, 85, 255, 0.12) 0px, transparent 42%),
+      radial-gradient(at 50% 110%, rgba(0, 183, 255, 0.1) 0px, transparent 55%);
+    background-attachment: fixed;
+  }
+
+  /* Dark sidebar canvas with Meta-blue corner glows. */
+  .sidebar-mesh {
+    background-color: #0b1426;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(0, 132, 255, 0.28) 0px, transparent 50%),
+      radial-gradient(at 100% 100%, rgba(120, 85, 255, 0.22) 0px, transparent 55%);
+  }
+
+  /* Brand gradient headline text. */
+  .meta-text-gradient {
+    background: linear-gradient(92deg, #0084ff 0%, #7855ff 55%, #00b7ff 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Floating ambient orbs (login / hero surfaces). */
+  .animate-mh-float {
+    animation: mh-float 9s ease-in-out infinite;
+  }
+
+  .animate-mh-float-delayed {
+    animation: mh-float 11s ease-in-out 1.4s infinite;
+  }
+
   /* Meta blue → violet ambient mesh used behind auth + hero surfaces. */
   .meta-mesh {
     background-color: #0b1426;
@@ -199,5 +234,22 @@
   .channel-leadads {
     background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
     color: #fff;
+  }
+}
+
+@keyframes mh-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mh-float,
+  .animate-mh-float-delayed {
+    animation: none;
   }
 }

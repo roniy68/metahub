@@ -30,7 +30,7 @@ export default async function DashboardPage() {
             Overview
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
-            Welcome back, {firstName}
+            Welcome back, <span className="meta-text-gradient">{firstName}</span>
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             ERP session active. Protected routes read identity and access from the server.
