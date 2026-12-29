@@ -75,7 +75,7 @@ export type MetaChannel = {
 }
 export type MetaConnection = { id: string; name: string; company: string; enabled: boolean; appConfigured?: boolean; appId?: string; loginConfigurationId?: string; embeddedConfigId?: string; graphApiVersion?: string; tokenConfigured?: boolean; status?: string; lastError?: string | null }
 export type MetaIntegrationStatus = {
-  companies: string[]; channels: MetaChannel[]; connections: MetaConnection[]; sharedApp?: { id:string; name:string; appId?:string; loginConfigurationId?:string; embeddedConfigId?:string; graphApiVersion?:string; configured?:boolean } | null;
+  companies: string[]; availableCompanies?: string[]; channels: MetaChannel[]; connections: MetaConnection[]; sharedApp?: { id:string; name:string; appId?:string; loginConfigurationId?:string; embeddedConfigId?:string; graphApiVersion?:string; configured?:boolean } | null;
   oauthAvailable: boolean; authorizationConfigured?: boolean; appIdConfigured?: boolean; appSecretConfigured?: boolean; loginConfigurationConfigured?: boolean; webhookTokenConfigured?: boolean;
   callbackUrl: string; leadWebhookUrl: string; oauthScopes?: string; grantedScopes?: string[]; capabilities?: Record<string, boolean>; missingCapabilities?: string[];
   capabilitySetup?: Record<string,{label:string;permissions:string[];assets:string[];action:string}>; setupSteps?: Array<{id:string;label:string;ready:boolean;action:string;external?:boolean}>;

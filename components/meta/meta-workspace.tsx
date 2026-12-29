@@ -88,7 +88,13 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   const [loaded, setLoaded] = useState<MetaLoadAll | null>(null)
 
   const companyOptions = useMemo(() => {
-    const ids = status?.companies?.length ? status.companies : user.shopIds
+    // availableCompanies is the full enrolled list and stays complete even when
+    // the status call is scoped to one company; companies alone can be pinned.
+    const ids = status?.availableCompanies?.length
+      ? status.availableCompanies
+      : status?.companies?.length
+        ? status.companies
+        : user.shopIds
     return ids.length ? ids : ['']
   }, [status, user.shopIds])
 
@@ -579,6 +585,7 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
             <ConfigChip done={!!status?.appIdConfigured} label="App ID" />
             <ConfigChip done={!!status?.appSecretConfigured} label="App secret" />
             <ConfigChip done={!!status?.loginConfigurationConfigured} label="Login configuration" />
+            <ConfigChip done={!!status?.sharedApp?.embeddedConfigId} label="Embedded signup (optional)" />
           </div>
           {status?.sharedApp ? (
             <div className="grid gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 sm:grid-cols-3">
@@ -593,8 +600,8 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Profile name" value={profile.profileName} onChange={(v: string) => setProfile({ ...profile, profileName: v })} />
                   <Field label="App ID" value={profile.appId} onChange={(v: string) => setProfile({ ...profile, appId: v })} />
-                  <Field label="Login configuration ID (General variation)" value={profile.loginConfigurationId} onChange={(v: string) => setProfile({ ...profile, loginConfigurationId: v })} />
-                  <Field label="Embedded signup configuration ID (WhatsApp variation)" value={profile.embeddedConfigId} onChange={(v: string) => setProfile({ ...profile, embeddedConfigId: v })} />
+                  <Field label="Login configuration ID (General variation)" value={profile.loginConfigurationId} onChange={(v: string) => setProfile({ ...profile, loginConfigurationId: v })} hint="Required. Feeds the “Connect Facebook” OAuth dialog — paste the General variation configuration ID here." />
+                  <Field label="Embedded signup configuration ID (WhatsApp variation)" value={profile.embeddedConfigId} onChange={(v: string) => setProfile({ ...profile, embeddedConfigId: v })} optional hint="Optional. Only needed when this company uses WhatsApp Embedded Signup onboarding. Leave blank if it doesn’t." />
                   <Field label="Graph API version" value={profile.graphApiVersion} onChange={(v: string) => setProfile({ ...profile, graphApiVersion: v })} />
                 </div>
                 <Field label="App secret (write-only)" value={profile.appSecret} onChange={(v: string) => setProfile({ ...profile, appSecret: v })} type="password" />
@@ -615,8 +622,8 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Connection name" value={connection.name} onChange={(v: string) => setConnection({ ...connection, name: v })} placeholder="Jetour BD · Facebook" />
             <Field label="App ID" value={connection.appId} onChange={(v: string) => setConnection({ ...connection, appId: v })} />
-            <Field label="Login configuration ID (General variation)" value={connection.loginConfigurationId} onChange={(v: string) => setConnection({ ...connection, loginConfigurationId: v })} />
-            <Field label="Embedded signup configuration ID (WhatsApp variation)" value={connection.embeddedConfigId} onChange={(v: string) => setConnection({ ...connection, embeddedConfigId: v })} />
+            <Field label="Login configuration ID (General variation)" value={connection.loginConfigurationId} onChange={(v: string) => setConnection({ ...connection, loginConfigurationId: v })} hint="Required. Feeds the “Connect Facebook” OAuth dialog — paste the General variation configuration ID here." />
+            <Field label="Embedded signup configuration ID (WhatsApp variation)" value={connection.embeddedConfigId} onChange={(v: string) => setConnection({ ...connection, embeddedConfigId: v })} optional hint="Optional. Only needed when this company uses WhatsApp Embedded Signup onboarding. Leave blank if it doesn’t." />
             <Field label="Graph API version" value={connection.graphApiVersion} onChange={(v: string) => setConnection({ ...connection, graphApiVersion: v })} />
           </div>
           <Field label="App secret (write-only)" value={connection.appSecret} onChange={(v: string) => setConnection({ ...connection, appSecret: v })} type="password" />
@@ -626,7 +633,7 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
               <ExternalLink className="size-4" /> How do I set up my own Meta app?
             </Button>
           </div>
-          <p className="text-xs text-slate-500">Company-specific credentials take precedence for this company&apos;s OAuth connections. If your Meta app has both login variations, store the General configuration ID and the WhatsApp Embedded Signup configuration ID in their own fields.</p>
+          <p className="text-xs text-slate-500">Company-specific credentials take precedence for this company&apos;s OAuth connections. The login configuration ID (General variation) is what the “Connect Facebook” dialog uses; the embedded signup configuration ID is optional and only feeds WhatsApp Embedded Signup onboarding — leave it blank if this company does not use that flow.</p>
         </div>
       )}
     </WizardStep>
@@ -744,6 +751,15 @@ function ConfigChip({ done, label }: { done: boolean; label: string }) {
   )
 }
 
-function Field({ label, value, onChange, placeholder, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string }) {
-  return <div className="space-y-2"><Label>{label}</Label><Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} type={type} /></div>
+function Field({ label, value, onChange, placeholder, type = 'text', hint, optional = false }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; hint?: string; optional?: boolean }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Label>{label}</Label>
+        {optional ? <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-slate-500">Optional</span> : null}
+      </div>
+      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} type={type} />
+      {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
+    </div>
+  )
 }

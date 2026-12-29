@@ -37,9 +37,11 @@ doctype, not globally.
       embedded-signup WhatsApp onboarding.
     - **Need both?** Create two configurations in the same app — one of each
       variation. MetaHub has a dedicated field for each ID: Setup → Step 1
-      "Login configuration ID (General variation)" and "Embedded signup
-      configuration ID (WhatsApp variation)" — on both the company connection
-      form and the shared platform app form.
+      "Login configuration ID (General variation)" (required — feeds the OAuth
+      connect dialog) and "Embedded signup configuration ID (WhatsApp variation)"
+      (**optional** — only needed for WhatsApp embedded-signup onboarding; leave
+      it blank otherwise) — on both the company connection form and the shared
+      platform app form.
       Meta's console may render the two options as "Label"/"Label2" — those are
       stray placeholder labels, not real option names.
   - **WhatsApp** (for the phone number you want to operate).
@@ -55,13 +57,27 @@ doctype, not globally.
   - Add **Valid OAuth Redirect URIs**:
     `https://continental-motor.com/api/method/workshop.api.crm_meta.oauth_callback`
   - Keep "Client OAuth login" / "Allow implicit granting" off unless needed.
-- **App Review / Advanced Access**: in Development Mode the app only works for
-  accounts with a role on the app (Admin/Developer/Tester). That is enough for
-  JetourBD while it's your own business — approve/apply for Advanced Access later
-  when going live for non-role users (tracked in task #13). Facebook Login for
-  Business requires `public_profile` on **Advanced Access**; clicking "Get Advanced
-  Access" opens Meta's data-handling questionnaire (data processors, data
-  controller entity + country, national-security requests, request policies).
+- **App status → LIVE (required for OAuth connect)**: the Facebook Login for
+  Business `config_id` flow MetaHub uses is **refused while the app is in
+  Development/Sandbox mode** — Facebook completes the dialog interaction and then
+  redirects to the callback with `error=access_denied&error_description=Permissions
+  error`, *even for an App Admin*. Toggle the app status to **Live** (App
+  Dashboard → top-right status toggle → "On"/Live). Confirmed cause:
+  <https://stackoverflow.com/q/77079220> (same error string, same config_id
+  flow). Note the string is Facebook's *generic* denial — it is also emitted when
+  a user clicks cancel — so if connect still fails after going Live, check the
+  next item.
+- **Login configuration must carry permissions**: an empty Login-for-Business
+  configuration is rejected ("This app needs at least one supported permission").
+  Open the configuration and confirm at least one permission is assigned
+  (e.g. `pages_show_list`, `pages_messaging`, `business_management`).
+- **App Review / Advanced Access**: in Live mode role holders (Admin/Developer/
+  Tester) can authorize immediately; non-role users still need the permissions to
+  be approved. Approve/apply for Advanced Access when going live for non-role
+  users (tracked in task #13). Facebook Login for Business requires
+  `public_profile` on **Advanced Access**; clicking "Get Advanced Access" opens
+  Meta's data-handling questionnaire (data processors, data controller entity +
+  country, national-security requests, request policies).
   The overlay checklist step **"Request Advanced Access + answer the
   data-handling questionnaire"** lists every question with a recommended answer —
   answer them truthfully; they are a legal statement to Meta.

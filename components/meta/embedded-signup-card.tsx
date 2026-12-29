@@ -51,7 +51,7 @@ export function EmbeddedSignupCard({ company, onUpdated }: { company: string; on
 
   async function handleStart() {
     if (!config?.config_id || !config.app_id) {
-      setFeedback({ kind: 'error', text: 'Embedded signup configuration is incomplete (missing config id or app id).' })
+      setFeedback({ kind: 'error', text: 'Embedded signup needs this company\'s embedded signup configuration ID (WhatsApp variation) and App ID. These are optional for other Meta operations — add them in Setup → Step 1.' })
       return
     }
     setStarting(true)
