@@ -104,6 +104,22 @@ doctype, not globally.
    one shown in MetaHub Setup (Lead webhook URL), paste the verify token, and
    subscribe to the fields you want (messages, leads).
 
+### Choosing how a company connects (Setup → step 4)
+
+Step 4 of the setup wizard has a **How does {company} connect?** selector with
+three per-company methods:
+
+| Method | What it does | When to use |
+| --- | --- | --- |
+| **Facebook business login** | Opens the OAuth consent dialog (Login for Business configuration) and stores the user token server-side | Default once the app is **Live** and approved |
+| **System user token** | Paste a System User (or long-lived page) access token; stored write-only on that company's connection | While the app is in Development mode / under review — every Meta operation for the company resolves this token server-side |
+| **Manual credentials** | App ID + App Secret from the Meta console on the company's connection (step 1 form) | You have console values but OAuth is blocked |
+
+Token resolution order for channel operations: the channel's own OAuth token →
+the company connection's effective token (OAuth or System User) → the
+platform-wide System User token. Tokens are write-only: never returned to the
+browser, never logged, never committed.
+
 ## 4. Verify from MetaHub UI (the checks that matter)
 
 | Check | Where | Expected |
