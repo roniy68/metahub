@@ -61,7 +61,9 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   const [status, setStatus] = useState<MetaIntegrationStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, startBusy] = useTransition()
-  const [notice, setNotice] = useState<string | null>(null)
+  const [noticeState, setNoticeState] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null)
+  const notice = noticeState?.text ?? null
+  const setNotice = (text: string | null, tone: 'ok' | 'warn' = 'ok') => setNoticeState(text ? { text, tone } : null)
   const [error, setError] = useState<string | null>(null)
   const [threads, setThreads] = useState<MetaConversationThread[]>([])
   const [leads, setLeads] = useState<MetaLeadEvent[]>([])
@@ -154,6 +156,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
   useEffect(() => {
     if (search.get('connected') === null) return
+    const callbackOk = search.get('connected') === '1'
     const callbackNotice = search.get('notice')
     const callbackCompany = search.get('company') || company
     const params = new URLSearchParams(search.toString())
@@ -169,7 +172,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
           setCompany(callbackCompany)
           setCompanyContext(callbackCompany)
         }
-        setNotice(callbackNotice || 'Facebook connected. All Meta assets, conversations, and leads are loaded.')
+        setNotice(callbackNotice || (callbackOk ? 'Facebook connected. All Meta assets, conversations, and leads are loaded.' : 'Facebook connection did not complete.'), callbackOk ? 'ok' : 'warn')
         await load(callbackCompany)
       } catch (e) { setError(err(e)) }
     })
@@ -233,7 +236,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
       </div>
 
       {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">{error}</div> : null}
-      {notice ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{notice}</div> : null}
+      {notice ? <div className={noticeState?.tone === 'warn' ? 'rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700' : 'rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-700'}>{notice}</div> : null}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Metric title="Channels" value={String(channels.length)} hint={`${pages.length} pages · ${instagrams.length} IG · ${whatsapps.length} WA`} icon={Globe} />

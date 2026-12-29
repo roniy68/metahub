@@ -25,7 +25,18 @@ export async function GET(request: NextRequest) {
       throw await parseFrappeError(upstream, 'Failed to restore session')
     }
 
-    const dto = await readMessage<AuthSessionDto>(upstream)
+    // ERP answers anonymous probes with 200 {} rather than 401; treat an
+    // empty or malformed envelope as "no session" instead of throwing.
+    const dto = await readMessage<AuthSessionDto | null>(upstream).catch(() => null)
+    if (!dto || typeof dto !== 'object') {
+      const response = NextResponse.json(
+        { user: null },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+      forwardSetCookies(upstream, response)
+      return response
+    }
+
     const response = NextResponse.json(
       { user: toSessionUser(dto) },
       { headers: { 'Cache-Control': 'no-store' } },
