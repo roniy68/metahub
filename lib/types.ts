@@ -73,10 +73,31 @@ export type MetaChannel = {
   instagramAccountId?: string | null; whatsappBusinessAccountId?: string | null; phoneNumberId?: string | null;
   phoneNumber?: string | null; metaStatus?: string | null; qualityRating?: string | null; defaultAssignee?: string | null;
 }
-export type MetaConnection = { id: string; name: string; company: string; enabled: boolean; appConfigured?: boolean; appId?: string; loginConfigurationId?: string; embeddedConfigId?: string; graphApiVersion?: string; tokenConfigured?: boolean; systemTokenConfigured?: boolean; status?: string; lastError?: string | null }
+export type MetaConnection = { id: string; name: string; company: string; enabled: boolean; appConfigured?: boolean; appId?: string; loginConfigurationId?: string; embeddedConfigId?: string; graphApiVersion?: string; tokenConfigured?: boolean; systemTokenConfigured?: boolean; configurationMode?: string; status?: string; lastError?: string | null }
+
+/** Canonical per-company configuration modes (ERP: crm_meta.CONFIGURATION_MODES). */
+export type MetaConfigurationModeId = 'app_credentials' | 'system_user_token' | 'manual_assets'
+export type MetaConfigurationModeOption = { id: string; label: string }
+export type MetaInspectTokenResult = {
+  valid?: boolean
+  scopes?: string[]
+  granularScopes?: string[]
+  appId?: string | null
+  expiresAt?: string | number | null
+  neverExpires?: boolean
+  userId?: string | null
+  name?: string | null
+  tokenType?: string | null
+  error?: string | null
+  inspectedWithoutAppCredentials?: boolean
+}
+export type MetaDiscoveredAsset = { id: string; name?: string; type?: string; accessConfigured?: boolean; [key: string]: unknown }
+export type MetaDiscoverResult = { company?: string; assets?: MetaDiscoveredAsset[]; count?: number }
+export type MetaSystemUserAutomationResult = { action?: string; [key: string]: unknown }
 export type MetaIntegrationStatus = {
   companies: string[]; availableCompanies?: string[]; channels: MetaChannel[]; connections: MetaConnection[]; sharedApp?: { id:string; name:string; appId?:string; loginConfigurationId?:string; embeddedConfigId?:string; graphApiVersion?:string; configured?:boolean } | null;
   oauthAvailable: boolean; authorizationConfigured?: boolean; systemTokenConfigured?: boolean; appIdConfigured?: boolean; appSecretConfigured?: boolean; loginConfigurationConfigured?: boolean; webhookTokenConfigured?: boolean;
+  configurationMode?: string; configurationModes?: MetaConfigurationModeOption[];
   callbackUrl: string; leadWebhookUrl: string; oauthScopes?: string; grantedScopes?: string[]; capabilities?: Record<string, boolean>; missingCapabilities?: string[];
   capabilitySetup?: Record<string,{label:string;permissions:string[];assets:string[];action:string}>; setupSteps?: Array<{id:string;label:string;ready:boolean;action:string;external?:boolean}>;
   webhookHealth?: { callbackUrl:string; eventCount:number; lastEventAt:string|null; waitingForFirstEvent:boolean }; appConfigured: boolean;

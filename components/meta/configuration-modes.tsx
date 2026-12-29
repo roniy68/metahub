@@ -1,0 +1,441 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { AlertTriangle, CheckCircle2, Circle, Search, ShieldCheck, Terminal } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { metaApi } from '@/lib/meta/client'
+import type { MetaChannel, MetaConfigurationModeOption, MetaDiscoveredAsset, MetaInspectTokenResult } from '@/lib/types'
+
+function err(error: unknown) { return error instanceof Error ? error.message : 'Request failed' }
+
+export const FALLBACK_CONFIGURATION_MODES: MetaConfigurationModeOption[] = [
+  { id: 'app_credentials', label: 'App credentials' },
+  { id: 'system_user_token', label: 'System user token' },
+  { id: 'manual_assets', label: 'Manual per-asset tokens' },
+]
+
+const MODE_DESCRIPTIONS: Record<string, string> = {
+  app_credentials: 'OAuth “Login with Facebook” through this company’s Meta app. The app must be in Live mode for the consent dialog to appear.',
+  system_user_token: 'Paste a system user token generated in Business Settings. Works while the app is still in Development mode and covers every asset the system user can access.',
+  manual_assets: 'Paste individual access tokens per asset — page, WhatsApp number, Instagram, ad account. Best for one-off imports and debugging.',
+}
+
+/** Top-level “choose how you want to configure MetaHub” selector. DB-backed per company. */
+export function ConfigurationModeSelector({ modes, value, onChange, disabled }: {
+  modes: MetaConfigurationModeOption[]
+  value: string
+  onChange: (mode: string) => void
+  disabled?: boolean
+}) {
+  const [override, setOverride] = useState<string | null>(null)
+  // Once the server reload catches up with the optimistic pick, drop the override.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (override !== null && override === value) setOverride(null) }, [value, override])
+  const active = override ?? value
+  const options = modes.length ? modes : FALLBACK_CONFIGURATION_MODES
+
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-3">
+        {options.map((option) => {
+          const selected = active === option.id
+          return (
+            <button
+              key={option.id}
+              type="button"
+              disabled={disabled}
+              aria-pressed={selected}
+              onClick={() => { setOverride(option.id); onChange(option.id) }}
+              className={`rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? 'border-indigo-300 bg-indigo-50/70 ring-1 ring-indigo-200' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+            >
+              <div className="flex items-center gap-1.5">
+                {selected ? <CheckCircle2 className="size-4 text-indigo-600" /> : <Circle className="size-4 text-slate-300" />}
+                <p className="text-sm font-semibold text-slate-900">{option.label}</p>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">{MODE_DESCRIPTIONS[option.id] || 'Choose how this company authenticates to Meta.'}</p>
+            </button>
+          )
+        })}
+      </div>
+      {disabled ? <p className="text-xs text-amber-600">Select a company first — the configuration mode is stored per company.</p> : null}
+    </div>
+  )
+}
+
+/** debug_token verification widget shared by the token-based modes. */
+export function TokenInspector({ company, token, onInspectResult }: {
+  company: string
+  token: string
+  onInspectResult?: (result: MetaInspectTokenResult | null) => void
+}) {
+  const [inspecting, setInspecting] = useState(false)
+  const [result, setResult] = useState<MetaInspectTokenResult | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function inspect() {
+    setInspecting(true); setError(null)
+    try {
+      const r = await metaApi.inspectToken({ token: token.trim() || undefined, company })
+      setResult(r); onInspectResult?.(r)
+    } catch (e) { setError(err(e)); setResult(null); onInspectResult?.(null) } finally { setInspecting(false) }
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={inspect} disabled={inspecting}>
+          {inspecting ? 'Inspecting…' : 'Inspect token (debug_token)'}
+        </Button>
+        <p className="text-xs text-slate-500">With a token pasted above, verifies that exact token. With the field empty, verifies the token MetaHub currently resolves for {company || 'this company'}.</p>
+      </div>
+      {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p> : null}
+      {result ? (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            <ConfigChip done={result.valid !== false} label={result.valid === false ? 'Token invalid' : 'Token valid'} />
+            {result.appId ? <ConfigChip done label={`App ${result.appId}`} /> : null}
+            {result.tokenType ? <ConfigChip done label={`Type: ${result.tokenType}`} /> : null}
+            {result.neverExpires ? <ConfigChip done label="Never expires" /> : result.expiresAt ? <ConfigChip done label={`Expires ${result.expiresAt}`} /> : null}
+            {result.userId ? <ConfigChip done label={`User ${result.userId}`} /> : null}
+            {result.scopes?.length ? <ConfigChip done label={`${result.scopes.length} scopes`} /> : null}
+            {result.inspectedWithoutAppCredentials ? <ConfigChip done={false} label="Inspected without app credentials" /> : null}
+          </div>
+          {result.name ? <p className="text-xs text-slate-600">Name: {result.name}</p> : null}
+          {result.scopes?.length ? <p className="break-all text-[11px] text-slate-400">Scopes: {result.scopes.join(', ')}</p> : null}
+          {result.error ? <p className="text-xs text-red-600">{result.error}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const SYSTEM_USER_GUIDE_STEPS = [
+  'Open Meta Business Settings → Users → System Users (business.facebook.com/settings). You need admin access to the business portfolio.',
+  'Add a system user and assign it the Admin role.',
+  'Under Assets, add every asset this company needs (pages, WhatsApp accounts, Instagram accounts, ad accounts, catalogs) and give the system user access.',
+  'Generate new token → select this company’s Meta app → copy the token. Meta shows it only once.',
+  'Paste it above and save. Tokens that look like “app id|app secret” are app tokens, not user tokens — MetaHub rejects them for channels.',
+]
+
+const AUTOMATION_ACTIONS = ['list_businesses', 'list_system_users', 'create_system_user', 'delete_system_user', 'generate_token', 'assign_asset', 'raw'] as const
+
+/** Admin-only API automation console for system users (bootstrap token per request, never stored). */
+function SystemUserAutomationConsole({ company, onGenerated }: { company: string; onGenerated: (message: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [bootstrap, setBootstrap] = useState('')
+  const [action, setAction] = useState<string>('list_businesses')
+  const [businessId, setBusinessId] = useState('')
+  const [systemUserId, setSystemUserId] = useState('')
+  const [name, setName] = useState('')
+  const [role, setRole] = useState('ADMIN')
+  const [permissions, setPermissions] = useState('ads_management,ads_read,business_management,pages_messaging,pages_read_engagement,whatsapp_business_messaging,whatsapp_business_management,catalog_management,read_insights')
+  const [assetId, setAssetId] = useState('')
+  const [assetType, setAssetType] = useState('')
+  const [storeForCompany, setStoreForCompany] = useState(true)
+  const [method, setMethod] = useState('GET')
+  const [path, setPath] = useState('')
+  const [params, setParams] = useState('')
+  const [graphApiVersion, setGraphApiVersion] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<string | null>(null)
+
+  async function run() {
+    setBusy(true); setError(null)
+    try {
+      const body: Record<string, unknown> = { action, bootstrapToken: bootstrap.trim() }
+      if (storeForCompany && company && ['generate_token'].includes(action)) body.company = company
+      if (businessId.trim()) body.businessId = businessId.trim()
+      if (systemUserId.trim()) body.systemUserId = systemUserId.trim()
+      if (name.trim()) body.name = name.trim()
+      if (role.trim()) body.role = role.trim()
+      if (permissions.trim()) body.permissions = permissions.trim()
+      if (assetId.trim()) body.assetId = assetId.trim()
+      if (assetType.trim()) body.assetType = assetType.trim()
+      if (method.trim()) body.method = method.trim()
+      if (path.trim()) body.path = path.trim()
+      if (params.trim()) body.params = params.trim()
+      if (graphApiVersion.trim()) body.graphApiVersion = graphApiVersion.trim()
+      const r = await metaApi.systemUserAutomation(body)
+      setResult(JSON.stringify(r, null, 2))
+      setBootstrap('')
+      if (action === 'generate_token') onGenerated(`System user token generated${storeForCompany && company ? ` and saved for ${company}` : ' (platform scope)'} — not shown here, stored server-side only.`)
+    } catch (e) { setError(err(e)); setResult(null) } finally { setBusy(false) }
+  }
+
+  if (!open) {
+    return (
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Terminal className="size-4" /> API automation console (admin)
+      </Button>
+    )
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-slate-900">System user API automation</p>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Close</Button>
+      </div>
+      <p className="text-xs text-slate-500">
+        Runs Graph API calls server-side with a bootstrap token you paste per request. The bootstrap token is never stored or logged; generated tokens are stored server-side only and never returned to the browser. These endpoints depend on your business setup — if one errors, use <span className="font-semibold">raw</span> or generate the token manually in Business Settings.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label>Bootstrap token (used for this request only)</Label>
+          <Input type="password" value={bootstrap} onChange={(e) => setBootstrap(e.target.value)} placeholder="EAAG…" />
+        </div>
+        <div className="space-y-2">
+          <Label>Action</Label>
+          <select className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-1 focus-visible:ring-indigo-300" value={action} onChange={(e) => setAction(e.target.value)}>
+            {AUTOMATION_ACTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {['list_system_users', 'create_system_user'].includes(action) ? <ConsoleField label="Business ID" value={businessId} onChange={setBusinessId} /> : null}
+        {['delete_system_user', 'generate_token', 'assign_asset'].includes(action) ? <ConsoleField label="System user ID" value={systemUserId} onChange={setSystemUserId} /> : null}
+        {action === 'create_system_user' ? <ConsoleField label="System user name" value={name} onChange={setName} /> : null}
+        {action === 'create_system_user' ? <ConsoleField label="Role" value={role} onChange={setRole} /> : null}
+        {action === 'generate_token' ? (
+          <>
+            <ConsoleField label="Permissions (comma-separated)" value={permissions} onChange={setPermissions} />
+            <label className="flex items-center gap-2 pt-5 text-sm text-slate-700">
+              <input type="checkbox" checked={storeForCompany} onChange={(e) => setStoreForCompany(e.target.checked)} disabled={!company} />
+              Store generated token for {company || 'this company'} (unchecked = platform default)
+            </label>
+          </>
+        ) : null}
+        {action === 'assign_asset' ? (
+          <>
+            <ConsoleField label="Asset ID" value={assetId} onChange={setAssetId} hint="Experimental — verify against your business setup." />
+            <ConsoleField label="Asset type" value={assetType} onChange={setAssetType} placeholder="page, whatsapp_business_account, adaccount…" />
+          </>
+        ) : null}
+        {action === 'raw' ? (
+          <>
+            <ConsoleField label="HTTP method" value={method} onChange={setMethod} />
+            <ConsoleField label="Path (relative to Graph API)" value={path} onChange={setPath} placeholder="/{business-id}/system_users" />
+            <div className="sm:col-span-2">
+              <ConsoleField label="Params (JSON object)" value={params} onChange={setParams} placeholder='{"limit": 100}' />
+            </div>
+          </>
+        ) : null}
+        <ConsoleField label="Graph API version (optional override)" value={graphApiVersion} onChange={setGraphApiVersion} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={run} disabled={busy || !bootstrap.trim() || (action === 'raw' && !path.trim())}>{busy ? 'Running…' : 'Run action'}</Button>
+        {error ? <p className="flex items-center gap-1 text-xs text-red-600"><AlertTriangle className="size-3.5" />{error}</p> : null}
+      </div>
+      {result ? <pre className="max-h-64 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-700">{result}</pre> : null}
+    </div>
+  )
+}
+
+function ConsoleField({ label, value, onChange, placeholder, hint }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; hint?: string }) {
+  return (
+    <div className="space-y-2">
+      <Label>{label}</Label>
+      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
+    </div>
+  )
+}
+
+/** Mode 2: system user token — paste, verify, guided generation, admin automation. */
+export function SystemUserTokenPanel({ company, tokenConfigured, canManage, onSaved }: {
+  company: string
+  tokenConfigured: boolean
+  canManage: boolean
+  onSaved: (message: string) => void
+}) {
+  const [token, setToken] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [inspected, setInspected] = useState<MetaInspectTokenResult | null>(null)
+
+  // A token typed for one company must never be savable against another.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setToken(''); setError(null); setInspected(null) }, [company])
+
+  async function save(clear: boolean) {
+    setSaving(true); setError(null)
+    try {
+      await metaApi.goliveSaveSystemUserToken({ token: clear ? '' : token.trim(), company })
+      setToken(''); setInspected(null)
+      onSaved(clear ? `System user token cleared for ${company || 'this company'}.` : `System user token saved for ${company || 'this company'} — Meta operations now use it until an OAuth token exists.`)
+    } catch (e) { setError(err(e)) } finally { setSaving(false) }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+      <div className="flex flex-wrap gap-1.5">
+        <ConfigChip done={tokenConfigured} label="System user token saved" />
+        {inspected?.valid !== undefined ? <ConfigChip done={!!inspected.valid} label={inspected.valid ? 'Token verified via debug_token' : 'Token failed verification'} /> : null}
+        {inspected?.scopes?.length ? <ConfigChip done label={`${inspected.scopes.length} scopes granted`} /> : null}
+      </div>
+      <div className="space-y-2">
+        <Label>System user access token{company ? ` — ${company}` : ''} (write-only)</Label>
+        <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="EAAG…" />
+        <p className="text-xs text-slate-500">Stored only on this company&apos;s server-side connection; never returned to the browser. Paste once, then clear the field — MetaHub keeps it server-side.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => save(false)} disabled={saving || !token.trim() || !company}>{saving ? 'Saving…' : 'Save system user token'}</Button>
+        <Button variant="outline" onClick={() => save(true)} disabled={saving || !company}>Clear token</Button>
+      </div>
+      {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p> : null}
+      <TokenInspector company={company} token={token} onInspectResult={setInspected} />
+      <details className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-900">How do I generate a system user token?</summary>
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-slate-600">
+          {SYSTEM_USER_GUIDE_STEPS.map((step) => <li key={step}>{step}</li>)}
+        </ol>
+        <p className="mt-2 text-xs text-slate-500">
+          What a system user token can do: everything the system user has access to — pages, WhatsApp Business accounts, Instagram accounts, ad accounts, catalogs, insights, and user-scoped reads of managed assets. It cannot bypass app-level restrictions: webhook subscriptions, messaging limits, and Advanced Access permissions still depend on the app&apos;s mode and review status.
+        </p>
+      </details>
+      {canManage ? <SystemUserAutomationConsole company={company} onGenerated={onSaved} /> : null}
+    </div>
+  )
+}
+
+/** Mode 3: manual per-asset tokens — discovery + per-asset token rows. */
+export function ManualAssetPanel({ company, channels, onSaved }: {
+  company: string
+  channels: MetaChannel[]
+  onSaved: (message: string) => void
+}) {
+  const [discoveryToken, setDiscoveryToken] = useState('')
+  const [discovering, setDiscovering] = useState(false)
+  const [discovered, setDiscovered] = useState<MetaDiscoveredAsset[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [rowTokens, setRowTokens] = useState<Record<string, string>>({})
+  const [savingRow, setSavingRow] = useState<string | null>(null)
+  const [manualId, setManualId] = useState('')
+  const [manualName, setManualName] = useState('')
+  const [manualToken, setManualToken] = useState('')
+
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setDiscoveryToken(''); setDiscovered(null); setError(null); setRowTokens({}); setManualId(''); setManualName(''); setManualToken('') }, [company])
+
+  function existingChannelId(externalId: string) {
+    return channels.find((c) => c.externalId === externalId)?.id
+  }
+
+  async function discover() {
+    setDiscovering(true); setError(null)
+    try {
+      const r = await metaApi.discoverAssets({ company, token: discoveryToken.trim() || undefined })
+      setDiscovered(r.assets ?? [])
+      onSaved(r.count != null ? `Discovery found ${r.count} assets for ${company || 'this company'}.` : 'Discovery complete.')
+    } catch (e) { setError(err(e)) } finally { setDiscovering(false) }
+  }
+
+  async function saveToken(key: string, externalId: string, channelName: string, clear: boolean) {
+    setSavingRow(key); setError(null)
+    try {
+      await metaApi.saveChannel({
+        company,
+        id: existingChannelId(externalId),
+        name: channelName,
+        externalId,
+        accessToken: clear ? '' : rowTokens[key]?.trim(),
+      })
+      setRowTokens((prev) => { const next = { ...prev }; delete next[key]; return next })
+      onSaved(clear ? `Token cleared for ${channelName}.` : `Token saved for ${channelName} (${externalId}).`)
+    } catch (e) { setError(err(e)) } finally { setSavingRow(null) }
+  }
+
+  async function saveManualAsset() {
+    const id = manualId.trim()
+    if (!id) { setError('Enter the Meta asset ID (external ID).'); return }
+    setSavingRow('manual'); setError(null)
+    try {
+      await metaApi.saveChannel({
+        company,
+        id: existingChannelId(id),
+        name: manualName.trim() || `Asset ${id}`,
+        externalId: id,
+        accessToken: manualToken.trim(),
+      })
+      setManualId(''); setManualName(''); setManualToken('')
+      onSaved(`Asset ${id} saved for ${company || 'this company'}.`)
+    } catch (e) { setError(err(e)) } finally { setSavingRow(null) }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+      <p className="text-sm text-slate-600">
+        Manual mode stores one access token per asset row. Use it for one-off imports, debugging, or when OAuth is blocked (app in Development mode). Discovery lists assets the current token can read; app-id|app-secret app tokens are rejected for channel rows.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-56 flex-1 space-y-2">
+          <Label>Discovery token (optional — write-only)</Label>
+          <Input type="password" value={discoveryToken} onChange={(e) => setDiscoveryToken(e.target.value)} placeholder="Paste a token to discover with, or leave empty to use the saved one" />
+        </div>
+        <Button variant="outline" onClick={discover} disabled={discovering || !company}>
+          <Search className="size-4" />{discovering ? 'Discovering…' : 'Discover assets'}
+        </Button>
+      </div>
+      {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p> : null}
+      {discovered !== null ? (
+        discovered.length ? (
+          <div className="max-h-72 space-y-2 overflow-auto rounded-lg border border-slate-200 p-2">
+            {discovered.map((asset) => {
+              const key = `${asset.type || 'asset'}:${asset.id}`
+              return (
+                <div key={key} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-white px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">{asset.name || asset.id}</p>
+                    <p className="text-xs text-slate-500">{asset.type || 'asset'} · {asset.id}{asset.accessConfigured === false ? ' · no token yet' : ''}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input className="w-48" type="password" value={rowTokens[key] ?? ''} onChange={(e) => setRowTokens((prev) => ({ ...prev, [key]: e.target.value }))} placeholder="Access token" />
+                    <Button size="sm" onClick={() => saveToken(key, asset.id, String(asset.name || asset.id), false)} disabled={savingRow === key || !(rowTokens[key] ?? '').trim()}>{savingRow === key ? 'Saving…' : 'Save token'}</Button>
+                    <Button size="sm" variant="outline" onClick={() => saveToken(key, asset.id, String(asset.name || asset.id), true)} disabled={savingRow === key}>Clear</Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : <p className="text-sm text-slate-500">Discovery returned no assets. The token may lack permissions, or the app may not be configured for the asset types you own.</p>
+      ) : null}
+      <details className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Add an asset manually (no discovery)</summary>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <div className="space-y-2">
+            <Label>Meta asset ID</Label>
+            <Input value={manualId} onChange={(e) => setManualId(e.target.value)} placeholder="Page / WABA / ad account ID" />
+          </div>
+          <div className="space-y-2">
+            <Label>Name (optional)</Label>
+            <Input value={manualName} onChange={(e) => setManualName(e.target.value)} placeholder="Shown in channel list" />
+          </div>
+          <div className="space-y-2">
+            <Label>Access token (write-only)</Label>
+            <Input type="password" value={manualToken} onChange={(e) => setManualToken(e.target.value)} placeholder="EAAG…" />
+          </div>
+        </div>
+        <div className="mt-2">
+          <Button size="sm" onClick={saveManualAsset} disabled={savingRow === 'manual' || !manualId.trim() || !company}>{savingRow === 'manual' ? 'Saving…' : 'Save asset token'}</Button>
+        </div>
+      </details>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <ShieldCheck className="size-4 text-slate-400" />
+        <Badge variant="outline">{channels.length} channel rows</Badge>
+        <span>Per-asset tokens power inbox, leads, ads, catalog, and publishing for those assets. Webhook subscriptions still use the standard subscribe flow per channel.</span>
+      </div>
+    </div>
+  )
+}
+
+function ConfigChip({ done, label }: { done: boolean; label: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${done ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-500'}`}>
+      {done ? <CheckCircle2 className="size-3" /> : <Circle className="size-3" />}{label}
+    </span>
+  )
+}

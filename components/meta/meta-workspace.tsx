@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
 import { AdsManager } from '@/components/meta/ads-manager'
 import { CompanySetupGuide } from '@/components/meta/company-setup-guide'
+import { ConfigurationModeSelector, FALLBACK_CONFIGURATION_MODES, ManualAssetPanel, SystemUserTokenPanel } from '@/components/meta/configuration-modes'
 import { CatalogManager } from '@/components/meta/catalog-manager'
 import { DevConsoleGuide } from '@/components/meta/dev-console-guide'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
@@ -305,6 +306,11 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         onSyncHistory={(channel: string, kind: string) => run(async () => { const r = await metaApi.syncHistory({ channel, kind, limit: 25 }); setNotice(`History sync complete (${r?.imported ?? 0} imported).`) })}
         onConnect={() => connectAccount()}
         onSystemTokenSaved={(message: string) => run(async () => { await load(); setNotice(message) })}
+        onModeChange={(mode: string) => run(async () => {
+          await metaApi.setConfigurationMode({ company, mode })
+          setNotice(`Configuration mode for ${company || 'this company'} updated — all Meta flows now use it.`)
+          await load()
+        })}
         canEditPlatformApp={user.isAdministrator || user.isWorkshopAdmin}
       /> : null}
       </div>
@@ -516,18 +522,17 @@ function Publish({ channels, value, onChange, form, setForm, onPublish }: {
 }
 
 type CredMode = 'platform' | 'custom'
-type AccessMethod = 'oauth' | 'systemToken' | 'manual'
 
 const WIZARD_STEPS = ['credentials', 'webhooks', 'discover', 'import'] as const
 type WizardStepId = (typeof WIZARD_STEPS)[number]
 
-function Setup({ status, company, profile, setProfile, connection, setConnection, availableAssets, selectedAssets, setSelectedAssets, onSaveProfile, onSaveConnection, onWebhook, onDiscover, onImport, onSubscribe, onSyncHistory, onConnect, onSystemTokenSaved, canEditPlatformApp }: {
+function Setup({ status, company, profile, setProfile, connection, setConnection, availableAssets, selectedAssets, setSelectedAssets, onSaveProfile, onSaveConnection, onWebhook, onDiscover, onImport, onSubscribe, onSyncHistory, onConnect, onSystemTokenSaved, onModeChange, canEditPlatformApp }: {
   status: MetaIntegrationStatus | null; company: string; profile: ProfileForm; setProfile: Dispatch<SetStateAction<ProfileForm>>;
   connection: ConnectionForm; setConnection: Dispatch<SetStateAction<ConnectionForm>>; availableAssets: MetaAssetOption[];
   selectedAssets: Record<string, boolean>; setSelectedAssets: Dispatch<SetStateAction<Record<string, boolean>>>;
   onSaveProfile: () => void; onSaveConnection: () => void; onWebhook: () => void; onDiscover: () => void; onImport: () => void;
   onSubscribe: (channel: string) => void; onSyncHistory: (channel: string, kind: string) => void; onConnect: () => void;
-  onSystemTokenSaved: (message: string) => void;
+  onSystemTokenSaved: (message: string) => void; onModeChange: (mode: string) => void;
   canEditPlatformApp: boolean;
 }) {
   const [mode, setMode] = useLocalStorageState<CredMode>(`metahub-meta-cred-mode-${company || 'none'}`, 'platform')
@@ -538,28 +543,7 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
   const [verify, setVerify] = useState<MetaVerifyReport | null>(null)
   const [verifying, setVerifying] = useState(false)
   const [verifyError, setVerifyError] = useState<string | null>(null)
-  const [accessMethod, setAccessMethod] = useLocalStorageState<AccessMethod>(`metahub-meta-access-method-${company || 'none'}`, 'oauth')
-  const [systemToken, setSystemToken] = useState('')
-  const [savingSystemToken, setSavingSystemToken] = useState(false)
-  const [systemTokenError, setSystemTokenError] = useState<string | null>(null)
-
-  // A token typed for one company must never be savable against another.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setSystemToken(''); setSystemTokenError(null) }, [company])
-
-  async function saveSystemToken(clear: boolean) {
-    setSavingSystemToken(true); setSystemTokenError(null)
-    try {
-      await metaApi.goliveSaveSystemUserToken({ token: clear ? '' : systemToken.trim(), company })
-      setSystemToken('')
-      onSystemTokenSaved(clear ? `System user token cleared for ${company || 'this company'}.` : `System user token saved for ${company || 'this company'} — Meta operations now use it until an OAuth token exists.`)
-    } catch (e) { setSystemTokenError(err(e)) } finally { setSavingSystemToken(false) }
-  }
-
-  function openCustomCredentials() {
-    setMode('custom')
-    setManual((prev) => { const base = prev ?? derived; return { ...base, credentials: true } })
-  }
+  const configurationMode = status?.configurationMode || ''
 
   async function runVerify() {
     setVerifying(true)
@@ -597,6 +581,19 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
       <div className="h-2 w-32 overflow-hidden rounded-full bg-slate-200 sm:w-48">
         <div className="h-full rounded-full bg-gradient-to-r from-[#0084ff] to-[#7855ff] transition-all" style={{ width: `${(doneCount / WIZARD_STEPS.length) * 100}%` }} />
       </div>
+    </div>
+
+    <div className="rounded-xl border border-slate-200/70 bg-white/70 px-4 py-3 shadow-sm backdrop-blur-xl">
+      <div className="mb-2">
+        <p className="text-sm font-semibold text-slate-900">Choose how you want to configure MetaHub for {company || 'this company'}</p>
+        <p className="text-xs text-slate-500">Saved per company. Every flow — inbox, leads, ads, catalog, publishing — resolves credentials using this choice. Switching modes never deletes stored tokens; resolution falls back channel token → company connection → platform token.</p>
+      </div>
+      <ConfigurationModeSelector
+        modes={status?.configurationModes?.length ? status.configurationModes : FALLBACK_CONFIGURATION_MODES}
+        value={configurationMode}
+        onChange={onModeChange}
+        disabled={!company}
+      />
     </div>
 
     <WizardStep index={1} title="App credentials" hint={mode === 'platform' ? 'Shared Meta app profile' : 'Company-specific app for this connection'} done={doneMap.credentials} open={!!openMap.credentials} onToggle={() => toggle('credentials')}>
@@ -682,46 +679,19 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
       {availableAssets.length ? <div className="max-h-56 overflow-auto rounded-lg border border-slate-200 p-2">{availableAssets.map((a: MetaAssetOption) => <label key={`${a.type}-${a.id}`} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-slate-50"><input type="checkbox" checked={!!selectedAssets[a.id]} onChange={(e) => setSelectedAssets({ ...selectedAssets, [a.id]: e.target.checked })} /><span className="font-medium">{a.name || a.id}</span><span className="text-xs text-slate-500">{a.type}</span></label>)}</div> : <p className="text-sm text-slate-500">No discovered assets loaded. Discover requires an authorized connection — complete step 4&apos;s Connect Facebook first if nothing comes back.</p>}
     </WizardStep>
 
-    <WizardStep index={4} title="Connect, import & channels" hint={accessMethod === 'systemToken' ? (status?.systemTokenConfigured ? 'System user token active' : 'Paste a system user token') : status?.authorizationConfigured || (status?.channels ?? []).length ? 'Authorized' : 'Choose how this company connects'} done={doneMap.import} open={!!openMap.import} onToggle={() => toggle('import')}>
+    <WizardStep index={4} title="Connect, import & channels" hint={configurationMode === 'system_user_token' ? (status?.systemTokenConfigured ? 'System user token active' : 'Paste a system user token') : configurationMode === 'manual_assets' ? 'Per-asset tokens' : status?.authorizationConfigured || (status?.channels ?? []).length ? 'Authorized' : 'Choose how this company connects'} done={doneMap.import} open={!!openMap.import} onToggle={() => toggle('import')}>
       <div className="space-y-3">
-        <div>
-          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">How does {company || 'this company'} connect?</p>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <ModeCard selected={accessMethod === 'oauth'} onClick={() => setAccessMethod('oauth')} title="Facebook business login" desc="OAuth consent via the login configuration. Requires a Live-mode app." />
-            <ModeCard selected={accessMethod === 'systemToken'} onClick={() => setAccessMethod('systemToken')} title="System user token" desc="Paste a System User token per company — works while the app is still in development." />
-            <ModeCard selected={accessMethod === 'manual'} onClick={() => setAccessMethod('manual')} title="Manual credentials" desc="App ID + secret typed from the Meta console into this company's connection." />
-          </div>
-        </div>
-        {accessMethod === 'oauth' ? (
+        {configurationMode === 'system_user_token' ? (
+          <SystemUserTokenPanel company={company} tokenConfigured={!!status?.systemTokenConfigured} canManage={canEditPlatformApp} onSaved={onSystemTokenSaved} />
+        ) : configurationMode === 'manual_assets' ? (
+          <ManualAssetPanel company={company} channels={status?.channels ?? []} onSaved={onSystemTokenSaved} />
+        ) : (
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
               <Button onClick={onConnect}>Connect Facebook</Button>
               <Button variant="outline" onClick={onImport} disabled={!Object.values(selectedAssets).some(Boolean)}>Import selected assets</Button>
             </div>
             <p className="text-xs text-slate-500">Connect opens Facebook&apos;s consent dialog for this company; after approval the token is stored server-side and assets sync automatically. Facebook Login for Business requires the app to be in Live mode — Development apps always deny the dialog.</p>
-          </div>
-        ) : accessMethod === 'systemToken' ? (
-          <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-            <div className="flex flex-wrap gap-1.5">
-              <ConfigChip done={!!status?.systemTokenConfigured} label="System user token saved" />
-              <ConfigChip done={!!status?.authorizationConfigured} label="Graph calls authorized" />
-            </div>
-            <Field label={`System user access token${company ? ` — ${company}` : ''} (write-only)`} value={systemToken} onChange={setSystemToken} type="password" placeholder="EAAG…" hint="Stored only on this company's server-side connection; never returned to the browser. Use a System User token, or any long-lived page access token." />
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => saveSystemToken(false)} disabled={savingSystemToken || !systemToken.trim() || !company}>{savingSystemToken ? 'Saving…' : 'Save system user token'}</Button>
-              <Button variant="outline" onClick={() => saveSystemToken(true)} disabled={savingSystemToken || !company}>Clear token</Button>
-              <Button variant="outline" onClick={onImport} disabled={!Object.values(selectedAssets).some(Boolean)}>Import selected assets</Button>
-            </div>
-            {systemTokenError ? <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{systemTokenError}</p> : null}
-            <p className="text-xs text-slate-500">With a token saved, every Meta operation for this company (inbox, leads, ads, catalog, publishing) resolves it server-side until an OAuth connection replaces it.</p>
-          </div>
-        ) : (
-          <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-            <p className="text-sm text-slate-600">Manual mode uses this company&apos;s connection credentials from step 1: App ID, App Secret, and the login configuration ID from your Meta console.</p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={openCustomCredentials}>Open step 1 — own app form</Button>
-              <Button onClick={onImport} disabled={!Object.values(selectedAssets).some(Boolean)}>Import selected assets</Button>
-            </div>
           </div>
         )}
       {(status?.channels ?? []).length ? (

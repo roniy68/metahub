@@ -116,4 +116,9 @@ export const ERP_METHODS = {
   metaGoliveWhatsappNumbers: '/api/method/workshop.api.meta_golive.check_whatsapp_numbers',
   metaGoliveTemplates: '/api/method/workshop.api.meta_golive.list_templates',
   metaGoliveSystemUserToken: '/api/method/workshop.api.meta_golive.save_system_user_token',
+  metaSetConfigurationMode: '/api/method/workshop.api.crm_meta.set_configuration_mode',
+  metaInspectToken: '/api/method/workshop.api.crm_meta.inspect_token',
+  metaDiscoverAssets: '/api/method/workshop.api.crm_meta.discover_assets',
+  metaSystemUserAutomation: '/api/method/workshop.api.crm_meta.system_user_automation',
+  metaSaveChannel: '/api/method/workshop.api.crm_meta.save_channel',
 } as const
