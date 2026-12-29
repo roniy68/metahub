@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
 import { AdsManager } from '@/components/meta/ads-manager'
 import { CompanySetupGuide } from '@/components/meta/company-setup-guide'
-import { ConfigurationModeSelector, FALLBACK_CONFIGURATION_MODES, ManualAssetPanel, SystemUserTokenPanel } from '@/components/meta/configuration-modes'
+import { ConfigurationModeSelector, CredentialSectionStatus, FALLBACK_CONFIGURATION_MODES, ManualAssetPanel, SystemUserTokenPanel } from '@/components/meta/configuration-modes'
 import { CatalogManager } from '@/components/meta/catalog-manager'
 import { DevConsoleGuide } from '@/components/meta/dev-console-guide'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
@@ -593,6 +593,12 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
         value={configurationMode}
         onChange={onModeChange}
         disabled={!company}
+      />
+      <CredentialSectionStatus
+        company={company}
+        connections={status?.connections ?? []}
+        channels={status?.channels ?? []}
+        configurationMode={configurationMode}
       />
     </div>
 

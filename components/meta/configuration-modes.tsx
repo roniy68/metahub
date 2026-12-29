@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { metaApi } from '@/lib/meta/client'
-import type { MetaChannel, MetaConfigurationModeOption, MetaDiscoveredAsset, MetaInspectTokenResult } from '@/lib/types'
+import type { MetaChannel, MetaConfigurationModeOption, MetaConnection, MetaDiscoveredAsset, MetaInspectTokenResult } from '@/lib/types'
 
 function err(error: unknown) { return error instanceof Error ? error.message : 'Request failed' }
 
@@ -61,6 +61,55 @@ export function ConfigurationModeSelector({ modes, value, onChange, disabled }: 
         })}
       </div>
       {disabled ? <p className="text-xs text-amber-600">Select a company first — the configuration mode is stored per company.</p> : null}
+    </div>
+  )
+}
+
+/** Per-section status of the three credential types — each is stored in its own field/section server-side. */
+export function CredentialSectionStatus({ company, connections, channels, configurationMode }: {
+  company: string
+  connections: MetaConnection[]
+  channels: MetaChannel[]
+  configurationMode: string
+}) {
+  const conn = connections.find((c) => c.company === company)
+  const companyChannels = channels.filter((c) => c.company === company)
+  const tokenedChannels = companyChannels.filter((c) => c.tokenConfigured).length
+  const sections: Array<{ id: string; label: string; configured: boolean; detail: string }> = [
+    {
+      id: 'app_credentials',
+      label: 'App credentials (OAuth)',
+      configured: !!(conn?.appId || conn?.tokenConfigured),
+      detail: conn?.appId ? `App ${conn.appId}${conn.tokenConfigured ? ' · OAuth token saved server-side' : ' · no OAuth token yet'}` : 'No app ID saved for this company',
+    },
+    {
+      id: 'system_user_token',
+      label: 'System user token',
+      configured: !!conn?.systemTokenConfigured,
+      detail: conn?.systemTokenConfigured ? 'Saved in its own write-only field — static until rotated' : 'Not set',
+    },
+    {
+      id: 'manual_assets',
+      label: 'Manual per-asset tokens',
+      configured: tokenedChannels > 0,
+      detail: companyChannels.length ? `${tokenedChannels} of ${companyChannels.length} channel rows have a token` : 'No channel rows yet',
+    },
+  ]
+
+  return (
+    <div className="mt-3 grid gap-1.5 sm:grid-cols-3">
+      {sections.map((section) => {
+        const active = configurationMode === section.id
+        return (
+          <div key={section.id} className={`rounded-lg border px-3 py-2 ${active ? 'border-indigo-200 bg-indigo-50/60' : 'border-slate-100 bg-white'}`}>
+            <div className="flex items-center gap-1.5">
+              <ConfigChip done={section.configured} label={section.label} />
+              {active ? <Badge variant="outline" className="text-[10px]">active mode</Badge> : null}
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">{section.detail}</p>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -120,127 +169,179 @@ const SYSTEM_USER_GUIDE_STEPS = [
   'Paste it above and save. Tokens that look like “app id|app secret” are app tokens, not user tokens — MetaHub rejects them for channels.',
 ]
 
-const AUTOMATION_ACTIONS = ['list_businesses', 'list_system_users', 'create_system_user', 'delete_system_user', 'generate_token', 'assign_asset', 'raw'] as const
+const DEFAULT_AUTOMATION_PERMISSIONS = 'ads_management,ads_read,business_management,pages_messaging,pages_read_engagement,whatsapp_business_messaging,whatsapp_business_management,catalog_management,read_insights'
 
-/** Admin-only API automation console for system users (bootstrap token per request, never stored). */
+type ParamRow = { key: string; value: string }
+
+type GraphPreset = { label: string; method: string; path: string; params?: ParamRow[]; generate?: boolean }
+
+/** Quick-fill request shapes, Graph API Explorer style. Paths with {placeholders} are editable after fill. */
+const GRAPH_PRESETS: GraphPreset[] = [
+  { label: 'GET /me', method: 'GET', path: '/me' },
+  { label: 'GET /me/permissions', method: 'GET', path: '/me/permissions' },
+  { label: 'GET /me/businesses', method: 'GET', path: '/me/businesses' },
+  { label: 'GET /me/accounts', method: 'GET', path: '/me/accounts' },
+  { label: 'GET /me/adaccounts', method: 'GET', path: '/me/adaccounts', params: [{ key: 'fields', value: 'id,name,account_status,currency' }] },
+  { label: 'GET system users', method: 'GET', path: '/{business_id}/system_users', params: [{ key: 'fields', value: 'id,name,role' }] },
+  { label: 'DELETE system user', method: 'DELETE', path: '/{business_id}/system_users/{system_user_id}' },
+  { label: 'Generate system user token', method: 'POST', path: '', generate: true },
+]
+
+/** Graph API Explorer-style console: method + path + params rows, run server-side, redacted response viewer. */
 function SystemUserAutomationConsole({ company, onGenerated }: { company: string; onGenerated: (message: string) => void }) {
   const [open, setOpen] = useState(false)
+  const [useSavedCredentials, setUseSavedCredentials] = useState(true)
   const [bootstrap, setBootstrap] = useState('')
-  const [action, setAction] = useState<string>('list_businesses')
-  const [businessId, setBusinessId] = useState('')
-  const [systemUserId, setSystemUserId] = useState('')
-  const [name, setName] = useState('')
-  const [role, setRole] = useState('ADMIN')
-  const [permissions, setPermissions] = useState('ads_management,ads_read,business_management,pages_messaging,pages_read_engagement,whatsapp_business_messaging,whatsapp_business_management,catalog_management,read_insights')
-  const [assetId, setAssetId] = useState('')
-  const [assetType, setAssetType] = useState('')
-  const [storeForCompany, setStoreForCompany] = useState(true)
   const [method, setMethod] = useState('GET')
-  const [path, setPath] = useState('')
-  const [params, setParams] = useState('')
-  const [graphApiVersion, setGraphApiVersion] = useState('')
+  const [path, setPath] = useState('/me')
+  const [paramRows, setParamRows] = useState<ParamRow[]>([])
+  const [version, setVersion] = useState('')
+  const [generateMode, setGenerateMode] = useState(false)
+  const [systemUserId, setSystemUserId] = useState('')
+  const [permissions, setPermissions] = useState(DEFAULT_AUTOMATION_PERMISSIONS)
+  const [storeForCompany, setStoreForCompany] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<string | null>(null)
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setBootstrap(''); setError(null); setResult(null) }, [company])
+
+  function applyPreset(preset: GraphPreset) {
+    setGenerateMode(!!preset.generate)
+    setMethod(preset.method)
+    setPath(preset.path)
+    setParamRows(preset.params ? preset.params.map((row) => ({ ...row })) : [])
+    setError(null); setResult(null)
+  }
+
+  function paramsJson(): string | null {
+    const rows = paramRows.filter((row) => row.key.trim())
+    if (!rows.length) return null
+    const obj: Record<string, string> = {}
+    for (const row of rows) obj[row.key.trim()] = row.value
+    return JSON.stringify(obj)
+  }
+
+  const needsBootstrap = !useSavedCredentials || !company
+
   async function run() {
-    setBusy(true); setError(null)
+    setBusy(true); setError(null); setResult(null)
     try {
-      const body: Record<string, unknown> = { action, bootstrapToken: bootstrap.trim() }
-      if (storeForCompany && company && ['generate_token'].includes(action)) body.company = company
-      if (businessId.trim()) body.businessId = businessId.trim()
-      if (systemUserId.trim()) body.systemUserId = systemUserId.trim()
-      if (name.trim()) body.name = name.trim()
-      if (role.trim()) body.role = role.trim()
-      if (permissions.trim()) body.permissions = permissions.trim()
-      if (assetId.trim()) body.assetId = assetId.trim()
-      if (assetType.trim()) body.assetType = assetType.trim()
-      if (method.trim()) body.method = method.trim()
-      if (path.trim()) body.path = path.trim()
-      if (params.trim()) body.params = params.trim()
-      if (graphApiVersion.trim()) body.graphApiVersion = graphApiVersion.trim()
+      const body: Record<string, unknown> = {}
+      if (!useSavedCredentials && bootstrap.trim()) body.bootstrapToken = bootstrap.trim()
+      if (version.trim()) body.graphApiVersion = version.trim()
+      if (generateMode) {
+        body.action = 'generate_token'
+        body.systemUserId = systemUserId.trim()
+        if (permissions.trim()) body.permissions = permissions.trim()
+        if (storeForCompany && company) body.company = company
+      } else {
+        body.action = 'raw'
+        body.method = method
+        body.path = path.trim()
+        const params = paramsJson()
+        if (params) body.params = params
+        if (company) body.company = company
+      }
       const r = await metaApi.systemUserAutomation(body)
       setResult(JSON.stringify(r, null, 2))
-      setBootstrap('')
-      if (action === 'generate_token') onGenerated(`System user token generated${storeForCompany && company ? ` and saved for ${company}` : ' (platform scope)'} — not shown here, stored server-side only.`)
+      if (!useSavedCredentials) setBootstrap('')
+      if (generateMode) onGenerated(`System user token generated${storeForCompany && company ? ` and saved for ${company}` : ' (platform scope)'} — not shown here, stored server-side only.`)
     } catch (e) { setError(err(e)); setResult(null) } finally { setBusy(false) }
   }
 
   if (!open) {
     return (
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Terminal className="size-4" /> API automation console (admin)
+        <Terminal className="size-4" /> Graph API console (admin)
       </Button>
     )
   }
 
   return (
-    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+    <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-slate-900">System user API automation</p>
+        <p className="text-sm font-semibold text-slate-900">Graph API console</p>
         <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Close</Button>
       </div>
       <p className="text-xs text-slate-500">
-        Runs Graph API calls server-side with a bootstrap token you paste per request. The bootstrap token is never stored or logged; generated tokens are stored server-side only and never returned to the browser. These endpoints depend on your business setup — if one errors, use <span className="font-semibold">raw</span> or generate the token manually in Business Settings.
+        Runs Graph API calls server-side like Meta&apos;s Graph API Explorer. Requests are executed by the ERP, token values in responses are redacted, and nothing is stored in the browser.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label>Bootstrap token (used for this request only)</Label>
-          <Input type="password" value={bootstrap} onChange={(e) => setBootstrap(e.target.value)} placeholder="EAAG…" />
-        </div>
-        <div className="space-y-2">
-          <Label>Action</Label>
-          <select className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus-visible:ring-1 focus-visible:ring-indigo-300" value={action} onChange={(e) => setAction(e.target.value)}>
-            {AUTOMATION_ACTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-        </div>
+
+      {/* Auth source */}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2">
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="radio" name="console-auth" checked={useSavedCredentials} onChange={() => setUseSavedCredentials(true)} />
+          Saved credentials{company ? ` for ${company}` : ''}
+        </label>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="radio" name="console-auth" checked={!useSavedCredentials} onChange={() => setUseSavedCredentials(false)} />
+          Pasted token
+        </label>
+        {!useSavedCredentials ? (
+          <Input className="h-8 w-full sm:w-72" type="password" value={bootstrap} onChange={(e) => setBootstrap(e.target.value)} placeholder="EAAG… (used for this request only)" />
+        ) : null}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {['list_system_users', 'create_system_user'].includes(action) ? <ConsoleField label="Business ID" value={businessId} onChange={setBusinessId} /> : null}
-        {['delete_system_user', 'generate_token', 'assign_asset'].includes(action) ? <ConsoleField label="System user ID" value={systemUserId} onChange={setSystemUserId} /> : null}
-        {action === 'create_system_user' ? <ConsoleField label="System user name" value={name} onChange={setName} /> : null}
-        {action === 'create_system_user' ? <ConsoleField label="Role" value={role} onChange={setRole} /> : null}
-        {action === 'generate_token' ? (
-          <>
-            <ConsoleField label="Permissions (comma-separated)" value={permissions} onChange={setPermissions} />
-            <label className="flex items-center gap-2 pt-5 text-sm text-slate-700">
-              <input type="checkbox" checked={storeForCompany} onChange={(e) => setStoreForCompany(e.target.checked)} disabled={!company} />
-              Store generated token for {company || 'this company'} (unchecked = platform default)
-            </label>
-          </>
-        ) : null}
-        {action === 'assign_asset' ? (
-          <>
-            <ConsoleField label="Asset ID" value={assetId} onChange={setAssetId} hint="Experimental — verify against your business setup." />
-            <ConsoleField label="Asset type" value={assetType} onChange={setAssetType} placeholder="page, whatsapp_business_account, adaccount…" />
-          </>
-        ) : null}
-        {action === 'raw' ? (
-          <>
-            <ConsoleField label="HTTP method" value={method} onChange={setMethod} />
-            <ConsoleField label="Path (relative to Graph API)" value={path} onChange={setPath} placeholder="/{business-id}/system_users" />
-            <div className="sm:col-span-2">
-              <ConsoleField label="Params (JSON object)" value={params} onChange={setParams} placeholder='{"limit": 100}' />
-            </div>
-          </>
-        ) : null}
-        <ConsoleField label="Graph API version (optional override)" value={graphApiVersion} onChange={setGraphApiVersion} />
+
+      {/* Presets */}
+      <div className="flex flex-wrap gap-1.5">
+        {GRAPH_PRESETS.map((preset) => (
+          <Button key={preset.label} size="sm" variant="outline" onClick={() => applyPreset(preset)}>{preset.label}</Button>
+        ))}
       </div>
+
+      {generateMode ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label>System user ID</Label>
+            <Input value={systemUserId} onChange={(e) => setSystemUserId(e.target.value)} placeholder="e.g. 122120823489556263" />
+          </div>
+          <div className="space-y-2">
+            <Label>Permissions (comma-separated)</Label>
+            <Input value={permissions} onChange={(e) => setPermissions(e.target.value)} />
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={storeForCompany} onChange={(e) => setStoreForCompany(e.target.checked)} disabled={!company} />
+            Store generated token for {company || 'this company'} (unchecked = platform default)
+          </label>
+          <p className="text-xs text-slate-500">Generates a token for the system user, stores it server-side, and never returns it to the browser.</p>
+        </div>
+      ) : (
+        <>
+          {/* Request bar: method + path + version */}
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-900 outline-none focus-visible:ring-1 focus-visible:ring-indigo-300" value={method} onChange={(e) => setMethod(e.target.value)}>
+              {['GET', 'POST', 'DELETE', 'PUT', 'PATCH'].map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <Input className="min-w-0 flex-1 font-mono text-xs" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/me or /{business_id}/system_users/{system_user_id}" />
+            <Input className="h-9 w-28" value={version} onChange={(e) => setVersion(e.target.value)} placeholder="v24.0" title="Graph API version (optional override)" />
+          </div>
+
+          {/* Params builder */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-slate-500">Query params</p>
+            {paramRows.length === 0 ? <p className="text-xs text-slate-400">No params — add one below or use a preset.</p> : null}
+            {paramRows.map((row, index) => (
+              <div key={index} className="flex items-center gap-2">
+                <Input className="h-8 w-40" value={row.key} onChange={(e) => setParamRows((prev) => prev.map((r, i) => i === index ? { ...r, key: e.target.value } : r))} placeholder="param" />
+                <Input className="h-8 flex-1" value={row.value} onChange={(e) => setParamRows((prev) => prev.map((r, i) => i === index ? { ...r, value: e.target.value } : r))} placeholder="value" />
+                <Button size="sm" variant="ghost" onClick={() => setParamRows((prev) => prev.filter((_, i) => i !== index))}>Remove</Button>
+              </div>
+            ))}
+            <Button size="sm" variant="outline" onClick={() => setParamRows((prev) => [...prev, { key: '', value: '' }])}>Add param</Button>
+          </div>
+        </>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={run} disabled={busy || !bootstrap.trim() || (action === 'raw' && !path.trim())}>{busy ? 'Running…' : 'Run action'}</Button>
+        <Button onClick={run} disabled={busy || (needsBootstrap && !bootstrap.trim()) || (!generateMode && !path.trim()) || (generateMode && !systemUserId.trim())}>
+          {busy ? 'Running…' : 'Send request'}
+        </Button>
+        {needsBootstrap && !bootstrap.trim() ? <p className="text-xs text-amber-600">Paste a token to authenticate this request.</p> : null}
         {error ? <p className="flex items-center gap-1 text-xs text-red-600"><AlertTriangle className="size-3.5" />{error}</p> : null}
       </div>
       {result ? <pre className="max-h-64 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-700">{result}</pre> : null}
-    </div>
-  )
-}
-
-function ConsoleField({ label, value, onChange, placeholder, hint }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; hint?: string }) {
-  return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
-      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
-      {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
     </div>
   )
 }

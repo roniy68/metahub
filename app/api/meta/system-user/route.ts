@@ -7,9 +7,10 @@ export const dynamic = 'force-dynamic'
 
 const automationSchema = z.object({
   action: z.string().min(1).max(40),
-  // Bootstrap token (used per request, never stored by this route). The ERP
-  // additionally requires a platform administrator; it remains the final boundary.
-  bootstrapToken: z.string().min(1).max(8192),
+  // Bootstrap token (used per request, never stored by this route). Optional:
+  // the ERP falls back to the company's saved mode-aware credentials when omitted.
+  // The ERP additionally requires a platform administrator; it remains the final boundary.
+  bootstrapToken: z.string().max(8192).optional().or(z.literal('')),
   company: z.string().max(140).optional().nullable(),
   businessId: z.string().max(140).optional(),
   systemUserId: z.string().max(140).optional(),
