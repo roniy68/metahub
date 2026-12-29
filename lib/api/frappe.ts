@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers'
-import { CSRF_HEADER, ERP_BASE_URL, ERP_METHODS } from '@/lib/config'
+import { CSRF_HEADER, ERP_BASE_URL, ERP_METHODS, SESSION_COOKIE_NAME } from '@/lib/config'
 import { FrappeApiError, parseFrappeError, readMessage } from '@/lib/api/errors'
 
 export type FrappeFetchOptions = {
@@ -53,6 +53,56 @@ export function getSetCookies(response: Response): string[] {
 export function forwardSetCookies(upstream: Response, target: Response): void {
   for (const cookie of getSetCookies(upstream)) {
     target.headers.append('set-cookie', cookie)
+  }
+}
+
+function erpParentDomain(): string {
+  try {
+    const parts = new URL(ERP_BASE_URL).hostname.split('.').filter(Boolean)
+    return parts.length >= 2 ? parts.slice(-2).join('.') : ''
+  } catch {
+    return ''
+  }
+}
+
+export function requestHostname(request: Request): string {
+  try {
+    return new URL(requestOrigin(request)).hostname
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * When the app is served from a subdomain of the ERP's registrable domain
+ * (e.g. meta.continental-motor.com vs ERP continental-motor.com), scope the
+ * session cookie to the parent domain so the browser also sends it on the
+ * same-site socket.io handshake to the ERP origin. No-op on localhost or
+ * unrelated hosts (e.g. *.vercel.app), where the browser would reject the
+ * Domain attribute anyway.
+ */
+function scopeSessionCookie(setCookie: string, host: string): string {
+  const parent = erpParentDomain()
+  if (!parent || !host || !host.endsWith(parent)) return setCookie
+
+  const segments = setCookie.split(';')
+  const name = segments[0].split('=')[0].trim()
+  if (name !== SESSION_COOKIE_NAME) return setCookie
+
+  const attrs = segments
+    .slice(1)
+    .filter((attr) => !attr.trim().toLowerCase().startsWith('domain='))
+  return [segments[0], `Domain=.${parent}`, ...attrs].join(';')
+}
+
+export function forwardSetCookiesForSession(
+  upstream: Response,
+  target: Response,
+  request: Request,
+): void {
+  const host = requestHostname(request)
+  for (const cookie of getSetCookies(upstream)) {
+    target.headers.append('set-cookie', scopeSessionCookie(cookie, host))
   }
 }
 

@@ -36,6 +36,7 @@ import type {
   MetaInteraction,
   MetaLeadAnalytics,
   MetaLeadEvent,
+  MetaManualAssetResult,
   MetaLoadAll,
   MetaMessage,
   MetaNotificationList,
@@ -163,6 +164,7 @@ export const metaApi = {
   setConfigurationMode: (data: Body) => post<{ ok?: number; company?: string; configurationMode?: string; label?: string }>('/api/meta/configuration-mode', data),
   inspectToken: (data: Body) => post<MetaInspectTokenResult>('/api/meta/token/inspect', data),
   discoverAssets: (data: Body) => post<MetaDiscoverResult>('/api/meta/assets/discover', data),
+  registerManualAsset: (data: Body) => post<MetaManualAssetResult>('/api/meta/assets/register', data),
   systemUserAutomation: (data: Body) => post<MetaSystemUserAutomationResult>('/api/meta/system-user', data),
   saveChannel: (data: Body) => post<MetaChannel>('/api/meta/channels/save', data),
 

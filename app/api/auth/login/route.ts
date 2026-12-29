@@ -5,7 +5,7 @@ import {
   ERP_METHODS,
 } from '@/lib/config'
 import {
-  forwardSetCookies,
+  forwardSetCookiesForSession,
   getSetCookies,
   mergeCookieHeader,
   requestCsrfToken,
@@ -68,9 +68,11 @@ export async function POST(request: NextRequest) {
       { headers: { 'Cache-Control': 'no-store' } },
     )
 
-    forwardSetCookies(csrfUpstream, response)
-    forwardSetCookies(upstream, response)
-    forwardSetCookies(freshCsrfUpstream, response)
+    // Scope the session cookie to the ERP parent domain when the app runs on a
+    // subdomain of it, so the browser also sends sid on the socket.io handshake.
+    forwardSetCookiesForSession(csrfUpstream, response, request)
+    forwardSetCookiesForSession(upstream, response, request)
+    forwardSetCookiesForSession(freshCsrfUpstream, response, request)
     return response
   } catch (error) {
     return errorResponse(error)

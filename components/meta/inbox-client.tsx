@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { Download, Phone, RefreshCcw, Send, Sparkles, Tag, Trash2, Zap } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Activity, Download, Phone, RefreshCcw, Send, Sparkles, Tag, Trash2, Zap } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,7 +14,7 @@ import { metaApi } from '@/lib/meta/client'
 import { getApiErrorMessage, getCompanyContext } from '@/lib/api/client'
 import { useCompanyContext } from '@/hooks/use-company-context'
 import { movedSignals, useMetaRealtime } from '@/hooks/use-meta-realtime'
-import type { MetaCannedReply, MetaConversation, MetaMessage } from '@/lib/types'
+import type { MetaCannedReply, MetaConversation, MetaMessage, MetaWebhookEvent } from '@/lib/types'
 
 /** Hard cap on how many remote attachments we render inline per conversation. */
 const MAX_INLINE_MEDIA = 6
@@ -42,6 +42,73 @@ function cannedKey(reply: MetaCannedReply, index: number): string {
   return reply.name || reply.id || `canned-${index}`
 }
 
+/** Display name for a conversation row: contact object → external id → conversation key. */
+function displayNameOf(item: MetaConversation): string {
+  const contact = typeof item.contact === 'object' && item.contact ? item.contact : null
+  return contact?.displayName || contact?.externalUserId || item.externalConversationId || item.conversationKey || 'Conversation'
+}
+
+/** Up to two initials for the avatar circle; falls back to a dot for ids that are not names. */
+function initialsOf(name: string): string {
+  const parts = name.replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return '?'
+  return ((parts[0][0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?'
+}
+
+/** Compact relative time: now / 5m / 3h / 2d, then an absolute date past a week. */
+function timeAgo(iso?: string | null): string {
+  if (!iso) return ''
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) return iso
+  const mins = Math.floor((Date.now() - then) / 60_000)
+  if (mins < 1) return 'now'
+  if (mins < 60) return `${mins}m`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d`
+  return new Date(then).toLocaleDateString()
+}
+
+type ChannelStyle = { dot: string; avatar: string }
+const CHANNEL_STYLE_RULES: Array<{ match: RegExp; style: ChannelStyle }> = [
+  { match: /whatsapp/i, style: { dot: 'bg-emerald-500', avatar: 'bg-gradient-to-br from-emerald-400 to-teal-600' } },
+  { match: /messenger|facebook/i, style: { dot: 'bg-[#0084ff]', avatar: 'bg-gradient-to-br from-[#0084ff] to-[#4a00e0]' } },
+  { match: /instagram/i, style: { dot: 'bg-fuchsia-500', avatar: 'bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400' } },
+  { match: /lead/i, style: { dot: 'bg-amber-500', avatar: 'bg-gradient-to-br from-amber-400 to-orange-600' } },
+]
+const FALLBACK_CHANNEL_STYLE: ChannelStyle = { dot: 'bg-slate-400', avatar: 'bg-gradient-to-br from-slate-500 to-slate-700' }
+
+function channelStyle(label?: string | null): ChannelStyle {
+  if (!label) return FALLBACK_CHANNEL_STYLE
+  return CHANNEL_STYLE_RULES.find((rule) => rule.match.test(label))?.style ?? FALLBACK_CHANNEL_STYLE
+}
+
+function eventStatusTone(status?: string | null): string {
+  const value = (status ?? '').toLowerCase()
+  if (value.includes('fail') || value.includes('error') || value.includes('rejected')) return 'bg-rose-500'
+  if (value.includes('process') || value.includes('accept') || value.includes('done') || value.includes('delivered') || value.includes('read')) return 'bg-emerald-500'
+  return 'bg-amber-400'
+}
+
+/** Push-vs-poll transport indicator: green pulsing dot on socket, grey pill on polling fallback. */
+function LiveDot({ connected }: { connected: boolean }) {
+  return connected ? (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+      <span className="relative flex size-2">
+        <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+        <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+      </span>
+      Live
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+      <span className="size-2 rounded-full bg-slate-400" />
+      Polling
+    </span>
+  )
+}
+
 export function InboxClient() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -62,6 +129,10 @@ export function InboxClient() {
   const [callEpoch, setCallEpoch] = useState(0)
   /** In-flight AI handoff pin toggle for the selected conversation. */
   const [handoffSaving, setHandoffSaving] = useState(false)
+  /** Recent webhook events for the on-screen live activity feed. */
+  const [activity, setActivity] = useState<MetaWebhookEvent[]>([])
+  /** Sentinel at the end of the message list, used for live scroll-to-bottom. */
+  const bottomRef = useRef<HTMLDivElement | null>(null)
 
   const load = useCallback(async (term: string, silent = false) => {
     if (!silent) setLoading(true)
@@ -115,6 +186,16 @@ export function InboxClient() {
     }
   }, [])
 
+  const loadActivity = useCallback(async () => {
+    try {
+      const res = await metaApi.webhookEvents({ company: getCompanyContext() || undefined, page_size: 12 })
+      setActivity(res.data ?? [])
+    } catch {
+      // The activity feed is informational; failures stay quiet.
+      setActivity([])
+    }
+  }, [])
+
   // Reload whenever the company context changes as well as on search edits.
   const companyContext = useCompanyContext()
   useEffect(() => {
@@ -132,15 +213,24 @@ export function InboxClient() {
     return () => clearTimeout(timer)
   }, [loadCannedReplies])
 
+  useEffect(() => {
+    const timer = setTimeout(() => { void loadActivity() }, 0)
+    return () => clearTimeout(timer)
+  }, [loadActivity, companyContext])
+
   // Near-realtime: heavy reloads fire only when the watermark pulse shows the
-  // current company's conversations moved — no blind 20s refetches.
-  useMetaRealtime({
+  // current company's conversations moved — no blind 20s refetches. The socket
+  // transport also drives the Live/Polling indicator and the activity feed.
+  const { connected: liveConnected } = useMetaRealtime({
     enabled: true,
     onChange: (changed) => {
       const ctx = getCompanyContext()
-      if (ctx && !movedSignals(changed, 'conversations', ctx)) return
-      void load(search, true)
-      if (selectedId) void loadDetail(selectedId, true)
+      if (ctx && !changed.some((change) => change.company === ctx)) return
+      if (!ctx || movedSignals(changed, 'conversations', ctx)) {
+        void load(search, true)
+        if (selectedId) void loadDetail(selectedId, true)
+      }
+      void loadActivity()
     },
   })
 
@@ -247,6 +337,22 @@ export function InboxClient() {
     if (url && !attachmentUrls.includes(url)) attachmentUrls.push(url)
     if (attachmentUrls.length >= MAX_INLINE_MEDIA) break
   }
+  const detailName = detail ? displayNameOf(detail) : 'Select a conversation'
+
+  // Live message pane: jumping to the newest message on conversation switch,
+  // and following incoming socket-pushed messages only when the reader was
+  // already near the bottom — never yanking someone reading history.
+  useEffect(() => {
+    const viewport = bottomRef.current?.closest('[data-slot="scroll-area-viewport"]') as HTMLElement | null
+    viewport?.scrollTo({ top: viewport.scrollHeight })
+  }, [selectedId])
+
+  useEffect(() => {
+    const viewport = bottomRef.current?.closest('[data-slot="scroll-area-viewport"]') as HTMLElement | null
+    if (!viewport) return
+    const nearBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 160
+    if (nearBottom) viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' })
+  }, [messages.length])
 
   return (
     <div className="grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
@@ -254,30 +360,43 @@ export function InboxClient() {
         <Card className="min-h-[50vh] lg:min-h-[70vh]">
           <CardHeader className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <div><CardTitle>Conversations</CardTitle><CardDescription>Unified WhatsApp, Messenger, Instagram, and Lead Ads threads. Auto-refreshes every 20s while visible.</CardDescription></div>
-              <Button variant="outline" size="icon" onClick={() => void load(search)} disabled={loading}><RefreshCcw className="size-4" /></Button>
+              <div><CardTitle className="flex items-center gap-2">Conversations <LiveDot connected={liveConnected} /></CardTitle><CardDescription>Unified WhatsApp, Messenger, Instagram, and Lead Ads threads — new messages arrive push-style over the Frappe socket.</CardDescription></div>
+              <Button variant="outline" size="icon" onClick={() => void load(search)} disabled={loading} aria-label="Refresh conversations"><RefreshCcw className={loading ? 'size-4 animate-spin' : 'size-4'} /></Button>
             </div>
             <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search message or conversation..." />
           </CardHeader>
           <CardContent className="p-0">
             <ScrollArea className="h-[40vh] lg:h-[58vh]">
               <div className="divide-y divide-slate-100">
-                {items.map((item) => (
-                  <button key={item.id} className={`w-full px-4 py-3 text-left hover:bg-slate-50 ${selectedId === item.id ? 'bg-indigo-50/70' : ''}`} onClick={() => setSelectedId(item.id)}>
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-semibold text-slate-900">{item.externalConversationId || item.conversationKey}</p>
-                      <div className="flex shrink-0 items-center gap-1">
-                        {item.unreadCount ? <Badge>{item.unreadCount} unread</Badge> : null}
-                        <Badge variant="outline">{item.status}</Badge>
-                      </div>
-                    </div>
-                    <p className="mt-1 truncate text-xs text-slate-500">{item.lastMessage || 'No messages yet'}</p>
-                    <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
-                      <ChannelBadge label={item.channelType || item.channel} />
-                      {item.lastMessageAt ? <span>· {item.lastMessageAt}</span> : null}
-                    </p>
-                  </button>
-                ))}
+                {items.map((item) => {
+                  const style = channelStyle(item.channelType || item.channel)
+                  const name = displayNameOf(item)
+                  const selected = selectedId === item.id
+                  return (
+                    <button key={item.id} className={`relative flex w-full items-start gap-3 px-4 py-3 text-left transition ${selected ? 'bg-indigo-50/80' : 'hover:bg-slate-50'}`} onClick={() => setSelectedId(item.id)}>
+                      {selected ? <span className="absolute inset-y-1 left-0 w-1 rounded-r-full bg-gradient-to-b from-[#0084ff] to-[#7855ff]" aria-hidden /> : null}
+                      <span className={`relative flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-sm ${style.avatar}`}>
+                        {initialsOf(name)}
+                        {item.unreadCount ? (
+                          <span className="absolute -right-1 -top-1 flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-white">
+                            {item.unreadCount > 99 ? '99+' : item.unreadCount}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-semibold text-slate-900">{name}</span>
+                          <span className="shrink-0 text-[10px] font-medium text-slate-400">{timeAgo(item.lastMessageAt)}</span>
+                        </span>
+                        <span className={`mt-0.5 block truncate text-xs ${item.unreadCount ? 'font-medium text-slate-700' : 'text-slate-500'}`}>{item.lastMessage || 'No messages yet'}</span>
+                        <span className="mt-1 flex items-center gap-1.5">
+                          <ChannelBadge label={item.channelType || item.channel} />
+                          <Badge variant="outline" className="text-[10px]">{item.status}</Badge>
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })}
                 {!items.length ? <p className="p-4 text-sm text-slate-500">{loading ? 'Loading conversations...' : 'No conversations found.'}</p> : null}
                 {items.length && items.length < total ? (
                   <div className="p-3 text-center">
@@ -286,6 +405,31 @@ export function InboxClient() {
                 ) : null}
               </div>
             </ScrollArea>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2"><Activity className="size-4 text-indigo-600" /> Live activity</CardTitle>
+              <Button variant="outline" size="icon-sm" onClick={() => void loadActivity()} aria-label="Refresh activity"><RefreshCcw className="size-3.5" /></Button>
+            </div>
+            <CardDescription>Webhook events landing from Meta in realtime — messages, leads, and channel updates as they happen.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {activity.length ? (
+              <ul className="max-h-52 space-y-1.5 overflow-auto pr-1">
+                {activity.map((event) => (
+                  <li key={event.id} className="flex items-center gap-2 rounded-lg border border-slate-100 bg-white px-2.5 py-1.5 text-xs">
+                    <span className={`size-2 shrink-0 rounded-full ${eventStatusTone(event.status)}`} aria-hidden />
+                    <span className="min-w-0 flex-1 truncate font-medium text-slate-700" title={event.eventType || event.object || undefined}>{event.eventType || event.object || 'Webhook event'}</span>
+                    <span className="shrink-0 text-[10px] text-slate-400">{timeAgo(event.receivedAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">{liveConnected ? 'Socket connected — waiting for the first Meta webhook event.' : 'No webhook events recorded yet. They appear here the moment Meta delivers one.'}</p>
+            )}
           </CardContent>
         </Card>
 
@@ -327,16 +471,20 @@ export function InboxClient() {
       <Card className="min-h-[70vh]">
         <CardHeader className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>{detail?.externalConversationId || 'Select a conversation'}</CardTitle>
-              <CardDescription className="flex flex-wrap items-center gap-1.5">
-                {typeof detail?.contact === 'object' && detail?.contact ? (
-                  <span>{detail.contact.displayName || detail.contact.externalUserId || 'Contact'}</span>
-                ) : (
-                  <span>Messages are loaded from the unified inbox API.</span>
-                )}
-                {detail?.channelType || detail?.channel ? <ChannelBadge label={detail.channelType || detail.channel} /> : null}
-              </CardDescription>
+            <div className="flex min-w-0 items-center gap-3">
+              <span className={`flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-sm ${channelStyle(detail?.channelType || detail?.channel).avatar}`}>{detail ? initialsOf(detailName) : '?'}</span>
+              <div className="min-w-0">
+                <CardTitle className="truncate">{detailName}</CardTitle>
+                <CardDescription className="flex flex-wrap items-center gap-1.5">
+                  {typeof detail?.contact === 'object' && detail?.contact ? (
+                    <span>{detail.contact.displayName || detail.contact.externalUserId || 'Contact'}</span>
+                  ) : (
+                    <span>Messages are loaded from the unified inbox API.</span>
+                  )}
+                  {detail?.channelType || detail?.channel ? <ChannelBadge label={detail.channelType || detail.channel} /> : null}
+                  {detail?.externalConversationId ? <span className="font-mono text-[10px] text-slate-400">{detail.externalConversationId}</span> : null}
+                </CardDescription>
+              </div>
             </div>
             <div className="flex flex-wrap gap-2">
               {conversationPhone ? (
@@ -420,6 +568,7 @@ export function InboxClient() {
               })}
               {!messages.length ? <p className="text-sm text-slate-500">No messages in this conversation yet.</p> : null}
             </div>
+            <div ref={bottomRef} aria-hidden />
           </ScrollArea>
           <div className="space-y-2">
             {/* Messenger-style composer: pill input with a circular send button. */}

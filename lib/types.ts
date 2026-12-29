@@ -93,6 +93,8 @@ export type MetaInspectTokenResult = {
 }
 export type MetaDiscoveredAsset = { id: string; name?: string; type?: string; accessConfigured?: boolean; [key: string]: unknown }
 export type MetaDiscoverResult = { company?: string; assets?: MetaDiscoveredAsset[]; count?: number }
+/** Result of crm_meta.register_manual_asset — manual registration of an asset discovery cannot see. */
+export type MetaManualAssetResult = { company?: string; count?: number; verified?: boolean; channels?: Array<Record<string, unknown>>; error?: string | null }
 export type MetaSystemUserAutomationResult = { action?: string; [key: string]: unknown }
 export type MetaIntegrationStatus = {
   companies: string[]; availableCompanies?: string[]; channels: MetaChannel[]; connections: MetaConnection[]; sharedApp?: { id:string; name:string; appId?:string; loginConfigurationId?:string; embeddedConfigId?:string; graphApiVersion?:string; configured?:boolean } | null;

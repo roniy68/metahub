@@ -31,6 +31,7 @@ export const ERP_METHODS = {
   uploadFile: '/api/method/upload_file',
   metaIntegrationStatus: '/api/method/workshop.api.crm_meta.integration_status',
   metaRealtimePulse: '/api/method/workshop.api.meta_realtime.realtime_pulse',
+  metaRealtimeSocketConfig: '/api/method/workshop.api.meta_realtime.realtime_socket_config',
   metaSaveConnection: '/api/method/workshop.api.crm_meta.save_connection',
   metaSaveAppProfile: '/api/method/workshop.api.crm_meta.save_app_profile',
   metaOauthStart: '/api/method/workshop.api.crm_meta.oauth_start',
@@ -121,4 +122,5 @@ export const ERP_METHODS = {
   metaDiscoverAssets: '/api/method/workshop.api.crm_meta.discover_assets',
   metaSystemUserAutomation: '/api/method/workshop.api.crm_meta.system_user_automation',
   metaSaveChannel: '/api/method/workshop.api.crm_meta.save_channel',
+  metaRegisterManualAsset: '/api/method/workshop.api.crm_meta.register_manual_asset',
 } as const

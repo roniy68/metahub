@@ -17,6 +17,9 @@ export const FALLBACK_CONFIGURATION_MODES: MetaConfigurationModeOption[] = [
   { id: 'manual_assets', label: 'Manual per-asset tokens' },
 ]
 
+/** Mirrors ERP crm_meta.MANUAL_ASSET_TYPES — the accepted asset types for manual registration. */
+const MANUAL_ASSET_TYPES = ['Facebook Page', 'WhatsApp Business Account', 'Ad Account', 'Instagram Professional Account', 'Catalogue', 'Pixel', 'Meta Lead Form', 'Dataset'] as const
+
 const MODE_DESCRIPTIONS: Record<string, string> = {
   app_credentials: 'OAuth “Login with Facebook” through this company’s Meta app. The app must be in Live mode for the consent dialog to appear.',
   system_user_token: 'Paste a system user token generated in Business Settings. Works while the app is still in Development mode and covers every asset the system user can access.',
@@ -351,7 +354,8 @@ export function SystemUserTokenPanel({ company, tokenConfigured, canManage, onSa
   company: string
   tokenConfigured: boolean
   canManage: boolean
-  onSaved: (message: string) => void
+  /** `cleared` is true when the stored token was removed rather than saved. */
+  onSaved: (message: string, cleared?: boolean) => void
 }) {
   const [token, setToken] = useState('')
   const [saving, setSaving] = useState(false)
@@ -367,7 +371,7 @@ export function SystemUserTokenPanel({ company, tokenConfigured, canManage, onSa
     try {
       await metaApi.goliveSaveSystemUserToken({ token: clear ? '' : token.trim(), company })
       setToken(''); setInspected(null)
-      onSaved(clear ? `System user token cleared for ${company || 'this company'}.` : `System user token saved for ${company || 'this company'} — Meta operations now use it until an OAuth token exists.`)
+      onSaved(clear ? `System user token cleared for ${company || 'this company'}.` : `System user token saved for ${company || 'this company'} — Meta operations now use it until an OAuth token exists.`, clear)
     } catch (e) { setError(err(e)) } finally { setSaving(false) }
   }
 
@@ -418,9 +422,12 @@ export function ManualAssetPanel({ company, channels, onSaved }: {
   const [manualId, setManualId] = useState('')
   const [manualName, setManualName] = useState('')
   const [manualToken, setManualToken] = useState('')
+  const [manualType, setManualType] = useState<string>(MANUAL_ASSET_TYPES[0])
+  const [manualWabaId, setManualWabaId] = useState('')
+  const [manualPhoneId, setManualPhoneId] = useState('')
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setDiscoveryToken(''); setDiscovered(null); setError(null); setRowTokens({}); setManualId(''); setManualName(''); setManualToken('') }, [company])
+  useEffect(() => { setDiscoveryToken(''); setDiscovered(null); setError(null); setRowTokens({}); setManualId(''); setManualName(''); setManualToken(''); setManualType(MANUAL_ASSET_TYPES[0]); setManualWabaId(''); setManualPhoneId('') }, [company])
 
   function existingChannelId(externalId: string) {
     return channels.find((c) => c.externalId === externalId)?.id
@@ -455,15 +462,20 @@ export function ManualAssetPanel({ company, channels, onSaved }: {
     if (!id) { setError('Enter the Meta asset ID (external ID).'); return }
     setSavingRow('manual'); setError(null)
     try {
-      await metaApi.saveChannel({
+      const r = await metaApi.registerManualAsset({
         company,
-        id: existingChannelId(id),
-        name: manualName.trim() || `Asset ${id}`,
-        externalId: id,
-        accessToken: manualToken.trim(),
+        assetType: manualType,
+        assetId: id,
+        name: manualName.trim() || undefined,
+        token: manualToken.trim() || undefined,
+        wabaId: manualType === 'WhatsApp Business Account' && manualWabaId.trim() ? manualWabaId.trim() : undefined,
+        phoneNumberId: manualType === 'WhatsApp Business Account' && manualPhoneId.trim() ? manualPhoneId.trim() : undefined,
       })
-      setManualId(''); setManualName(''); setManualToken('')
-      onSaved(`Asset ${id} saved for ${company || 'this company'}.`)
+      setManualId(''); setManualName(''); setManualToken(''); setManualWabaId(''); setManualPhoneId('')
+      const verified = r?.verified !== false
+      onSaved(verified
+        ? `${manualType} ${id} registered and verified against Graph for ${company || 'this company'}${r?.count && r.count > 1 ? ` (${r.count} channels created)` : ''}.`
+        : `${manualType} ${id} saved but Graph verification failed — it is stored as Pending until a token with access is saved.`)
     } catch (e) { setError(err(e)) } finally { setSavingRow(null) }
   }
 
@@ -505,11 +517,18 @@ export function ManualAssetPanel({ company, channels, onSaved }: {
         ) : <p className="text-sm text-slate-500">Discovery returned no assets. The token may lack permissions, or the app may not be configured for the asset types you own.</p>
       ) : null}
       <details className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Add an asset manually (no discovery)</summary>
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-900">Register an asset manually (when discovery misses it)</summary>
+        <p className="mt-1 text-xs text-slate-500">Discovery only sees assets the token is attached to. If you know an asset&apos;s Graph ID — e.g. a WhatsApp Business Account the system user is not a member of — register it here. MetaHub verifies the ID against Graph when a token can access it, and expands WABA IDs into their phone numbers.</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-4">
+          <div className="space-y-2">
+            <Label>Asset type</Label>
+            <select className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-900 outline-none focus-visible:ring-1 focus-visible:ring-indigo-300" value={manualType} onChange={(e) => setManualType(e.target.value)}>
+              {MANUAL_ASSET_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+            </select>
+          </div>
           <div className="space-y-2">
             <Label>Meta asset ID</Label>
-            <Input value={manualId} onChange={(e) => setManualId(e.target.value)} placeholder="Page / WABA / ad account ID" />
+            <Input value={manualId} onChange={(e) => setManualId(e.target.value)} placeholder={manualType === 'WhatsApp Business Account' ? 'WABA ID, e.g. 1224…' : 'Page / ad account / asset ID'} />
           </div>
           <div className="space-y-2">
             <Label>Name (optional)</Label>
@@ -517,11 +536,24 @@ export function ManualAssetPanel({ company, channels, onSaved }: {
           </div>
           <div className="space-y-2">
             <Label>Access token (write-only)</Label>
-            <Input type="password" value={manualToken} onChange={(e) => setManualToken(e.target.value)} placeholder="EAAG…" />
+            <Input type="password" value={manualToken} onChange={(e) => setManualToken(e.target.value)} placeholder="EAAG… — optional; verifies the asset via Graph" />
           </div>
+          {manualType === 'WhatsApp Business Account' ? (
+            <>
+              <div className="space-y-2">
+                <Label>WABA ID (optional — overrides the asset ID above)</Label>
+                <Input value={manualWabaId} onChange={(e) => setManualWabaId(e.target.value)} placeholder="Business portfolio WABA ID" />
+              </div>
+              <div className="space-y-2">
+                <Label>Phone number ID (optional)</Label>
+                <Input value={manualPhoneId} onChange={(e) => setManualPhoneId(e.target.value)} placeholder="Register a single phone number instead of the whole WABA" />
+              </div>
+            </>
+          ) : null}
         </div>
-        <div className="mt-2">
-          <Button size="sm" onClick={saveManualAsset} disabled={savingRow === 'manual' || !manualId.trim() || !company}>{savingRow === 'manual' ? 'Saving…' : 'Save asset token'}</Button>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={saveManualAsset} disabled={savingRow === 'manual' || !manualId.trim() || !company}>{savingRow === 'manual' ? 'Registering…' : 'Register asset'}</Button>
+          <p className="text-xs text-slate-400">Registers the channel row, verifies it against Graph when possible, and stores scopes server-side.</p>
         </div>
       </details>
       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">

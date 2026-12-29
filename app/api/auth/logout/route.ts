@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { COMPANY_COOKIE_NAME, CSRF_HEADER, ERP_METHODS } from '@/lib/config'
 import {
-  forwardSetCookies,
+  forwardSetCookiesForSession,
   frappeFetch,
   requestCsrfToken,
   requireSameOrigin,
@@ -28,7 +28,8 @@ export async function POST(request: NextRequest) {
       { headers: { 'Cache-Control': 'no-store' } },
     )
     response.cookies.set(COMPANY_COOKIE_NAME, '', { path: '/', maxAge: 0 })
-    forwardSetCookies(upstream, response)
+    // Clear the parent-domain-scoped sid too, if the login route created one.
+    forwardSetCookiesForSession(upstream, response, request)
     return response
   } catch (error) {
     return errorResponse(error)

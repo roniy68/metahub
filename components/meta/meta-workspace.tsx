@@ -12,6 +12,7 @@ import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsigh
 import { AdsManager } from '@/components/meta/ads-manager'
 import { CompanySetupGuide } from '@/components/meta/company-setup-guide'
 import { ConfigurationModeSelector, CredentialSectionStatus, FALLBACK_CONFIGURATION_MODES, ManualAssetPanel, SystemUserTokenPanel } from '@/components/meta/configuration-modes'
+import { ActivationPanel, useActivation } from '@/components/meta/activation-console'
 import { CatalogManager } from '@/components/meta/catalog-manager'
 import { DevConsoleGuide } from '@/components/meta/dev-console-guide'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
@@ -544,6 +545,9 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
   const [verifying, setVerifying] = useState(false)
   const [verifyError, setVerifyError] = useState<string | null>(null)
   const configurationMode = status?.configurationMode || ''
+  // Save-and-start: the activation chain runs right after a system user token is
+  // saved, and can be re-run any time from the panel below.
+  const activation = useActivation(company, () => { onSystemTokenSaved('Activation complete — channels subscribed and history synced.') })
 
   async function runVerify() {
     setVerifying(true)
@@ -601,6 +605,8 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
         configurationMode={configurationMode}
       />
     </div>
+
+    <ActivationPanel company={company} activation={activation} />
 
     <WizardStep index={1} title="App credentials" hint={mode === 'platform' ? 'Shared Meta app profile' : 'Company-specific app for this connection'} done={doneMap.credentials} open={!!openMap.credentials} onToggle={() => toggle('credentials')}>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -688,7 +694,7 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
     <WizardStep index={4} title="Connect, import & channels" hint={configurationMode === 'system_user_token' ? (status?.systemTokenConfigured ? 'System user token active' : 'Paste a system user token') : configurationMode === 'manual_assets' ? 'Per-asset tokens' : status?.authorizationConfigured || (status?.channels ?? []).length ? 'Authorized' : 'Choose how this company connects'} done={doneMap.import} open={!!openMap.import} onToggle={() => toggle('import')}>
       <div className="space-y-3">
         {configurationMode === 'system_user_token' ? (
-          <SystemUserTokenPanel company={company} tokenConfigured={!!status?.systemTokenConfigured} canManage={canEditPlatformApp} onSaved={onSystemTokenSaved} />
+          <SystemUserTokenPanel company={company} tokenConfigured={!!status?.systemTokenConfigured} canManage={canEditPlatformApp} onSaved={(message: string, cleared?: boolean) => { onSystemTokenSaved(message); if (!cleared) void activation.start() }} />
         ) : configurationMode === 'manual_assets' ? (
           <ManualAssetPanel company={company} channels={status?.channels ?? []} onSaved={onSystemTokenSaved} />
         ) : (

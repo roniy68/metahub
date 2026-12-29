@@ -1,23 +1,25 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { apiRequest } from '@/lib/api/client'
+import { useEffect, useRef, useState } from 'react'
+import {
+  subscribeMetaRealtime,
+  type MetaPulseCompanies,
+  type PulseChange,
+} from '@/lib/meta/socket'
 
-export type MetaPulseSignal = { count: number; latest: string }
-export type MetaPulseCompanies = Record<string, Record<string, MetaPulseSignal>>
-type PulseResponse = { companies: MetaPulseCompanies; serverTime?: string }
-
-/** One company whose watermarks moved, with the signal keys that changed. */
-export type PulseChange = { company: string; signals: string[] }
+export type { MetaPulseCompanies, MetaPulseSignal, PulseChange, PulseTransport } from '@/lib/meta/socket'
 
 type PulseOptions = {
-  /** Disable polling entirely (e.g. before the user has data to refresh). */
+  /** Disable realtime tracking entirely (e.g. before the user has data to refresh). */
   enabled?: boolean
-  /** Poll interval in milliseconds. Defaults to 8s — the pulse is a handful of COUNT probes. */
+  /**
+   * Poll interval in milliseconds, used only for the fallback transport when
+   * the socket cannot connect. Defaults to 8s.
+   */
   intervalMs?: number
   /**
-   * Fired with the companies whose watermarks moved since the previous poll.
-   * The first successful poll establishes the baseline and does not fire.
+   * Fired with the companies whose watermarks moved since the previous pulse.
+   * The first pulse establishes the baseline and does not fire.
    */
   onChange?: (changed: PulseChange[]) => void
 }
@@ -30,14 +32,31 @@ export function movedSignals(
   return changes.some((change) => (!company || change.company === company) && change.signals.includes(signal))
 }
 
+function diffChanges(previous: MetaPulseCompanies | null, next: MetaPulseCompanies): PulseChange[] {
+  if (previous === null) return []
+  const changed: PulseChange[] = []
+  for (const name of Object.keys(next)) {
+    const nextSignals = next[name]
+    const prevSignals = previous[name] ?? {}
+    const moved: string[] = []
+    for (const signal of Object.keys(nextSignals)) {
+      const prev = prevSignals[signal]
+      const nextSignal = nextSignals[signal]
+      if (!prev || prev.count !== nextSignal.count || prev.latest !== nextSignal.latest) moved.push(signal)
+    }
+    if (moved.length > 0) changed.push({ company: name, signals: moved })
+  }
+  return changed
+}
+
 /**
- * Near-realtime sync for Meta surfaces without websockets.
+ * Realtime sync for Meta surfaces.
  *
- * The browser cannot hold a long-lived socket to Frappe (cross-origin, and
- * Vercel serverless cannot keep WS connections), so instead we poll a cheap
- * watermark endpoint: per-company counts + latest-modified timestamps. Heavy
- * list reloads fire only when a watermark actually moved, which makes the
- * UI feel live while keeping the wire traffic tiny.
+ * Primary transport is Frappe's socket.io: Meta webhook ingestion writes
+ * documents on the ERP, doc_events publish watermark pulses after commit, and
+ * this hook receives them push-style — no constant API polling. If the socket
+ * cannot connect at all (blocked origin in local dev, offline), the shared
+ * manager degrades to the cheap watermark poll so the UI stays live.
  */
 export function useMetaRealtime(options: PulseOptions = {}) {
   const enabled = options.enabled ?? true
@@ -50,55 +69,24 @@ export function useMetaRealtime(options: PulseOptions = {}) {
   const [pulse, setPulse] = useState<MetaPulseCompanies | null>(null)
   const [connected, setConnected] = useState(false)
   const previousRef = useRef<MetaPulseCompanies | null>(null)
-  const inFlightRef = useRef(false)
-
-  const poll = useCallback(async () => {
-    if (inFlightRef.current) return
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-    inFlightRef.current = true
-    try {
-      const data = await apiRequest<PulseResponse>('/api/meta/realtime/pulse', { silent: true })
-      const companies = data?.companies ?? {}
-      const previous = previousRef.current
-      previousRef.current = companies
-      setPulse(companies)
-      setConnected(true)
-      if (previous === null) return
-      const changed: PulseChange[] = []
-      for (const name of Object.keys(companies)) {
-        const nextSignals = companies[name]
-        const prevSignals = previous[name] ?? {}
-        const moved: string[] = []
-        for (const signal of Object.keys(nextSignals)) {
-          const prev = prevSignals[signal]
-          const next = nextSignals[signal]
-          if (!prev || prev.count !== next.count || prev.latest !== next.latest) moved.push(signal)
-        }
-        if (moved.length > 0) changed.push({ company: name, signals: moved })
-      }
-      if (changed.length > 0) onChangeRef.current?.(changed)
-    } catch {
-      setConnected(false)
-    } finally {
-      inFlightRef.current = false
-    }
-  }, [])
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return
-    // setTimeout-0 keeps the first probe out of the effect body (lint rule).
-    const kickoff = setTimeout(poll, 0)
-    const id = window.setInterval(poll, intervalMs)
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') poll()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      clearTimeout(kickoff)
-      window.clearInterval(id)
-      document.removeEventListener('visibilitychange', onVisible)
-    }
-  }, [enabled, intervalMs, poll])
+    const unsubscribe = subscribeMetaRealtime(
+      {
+        onPulse: (companies) => {
+          const changed = diffChanges(previousRef.current, companies)
+          previousRef.current = companies
+          setPulse(companies)
+          setConnected(true)
+          if (changed.length > 0) onChangeRef.current?.(changed)
+        },
+        onTransport: (transport) => setConnected(transport !== null),
+      },
+      intervalMs,
+    )
+    return unsubscribe
+  }, [enabled, intervalMs])
 
   return { pulse, connected }
 }
