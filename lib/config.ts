@@ -83,6 +83,8 @@ export const ERP_METHODS = {
   metaSendTemplateMessage: '/api/method/workshop.api.crm_meta.send_template_message',
   metaReplyComment: '/api/method/workshop.api.crm_meta.reply_comment',
   metaSyncHistory: '/api/method/workshop.api.crm_meta.sync_history',
+  metaFeedAction: '/api/method/workshop.api.crm_meta.feed_action',
+  metaPageFollowers: '/api/method/workshop.api.crm_meta.page_followers',
   metaAssetObjects: '/api/method/workshop.api.crm_meta.asset_objects',
   metaAssetInsights: '/api/method/workshop.api.crm_meta.asset_insights',
   metaUpdateAdObject: '/api/method/workshop.api.crm_meta.update_ad_object',

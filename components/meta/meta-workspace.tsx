@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, ExternalLink, Globe, Link2, Megaphone, MessageSquare, Newspaper, RefreshCw, Send, ShoppingBag, UserPlus, Webhook, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, CloudDownload, ExternalLink, Globe, Link2, Megaphone, MessageSquare, Newspaper, RefreshCw, Rss, Send, ShoppingBag, UserPlus, Webhook, XCircle, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -25,7 +25,7 @@ import { useCompanyContext } from '@/hooks/use-company-context'
 import { useMetaRealtime } from '@/hooks/use-meta-realtime'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, MetaVerifyCheck, MetaVerifyReport, SessionUser } from '@/lib/types'
 
-type Tab = 'overview' | 'inbox' | 'feed' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
+type Tab = 'overview' | 'inbox' | 'feed' | 'subs' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
 type PublishForm = { message: string; link: string; image_url: string; caption: string; reason: string; confirm: boolean }
 type ProductForm = { retailer_id: string; name: string; price: string; currency: string; availability: string; image_url: string; url: string; reason: string; confirm: boolean }
 type ProfileForm = { profileName: string; appId: string; loginConfigurationId: string; embeddedConfigId: string; graphApiVersion: string; appSecret: string; notes: string }
@@ -37,6 +37,7 @@ const TABS: Array<{ id: Tab; label: string; icon: LucideIcon; manager?: boolean;
   { id: 'overview', label: 'Overview', icon: CheckCircle2, analyst: true },
   { id: 'inbox', label: 'Inbox', icon: MessageSquare },
   { id: 'feed', label: 'Feed', icon: Newspaper },
+  { id: 'subs', label: 'Subscriptions', icon: Rss },
   { id: 'leads', label: 'Lead Ads', icon: Globe },
   { id: 'ads', label: 'Ads & Insights', icon: Megaphone, content: true },
   { id: 'catalog', label: 'Catalog', icon: ShoppingBag, content: true },
@@ -216,6 +217,19 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
     startBusy(async () => { setError(null); setNotice(null); try { await fn() } catch (e) { setError(err(e)) } })
   }
 
+  /** Run one history sync per channel; each failure is counted, never fatal. */
+  async function syncChannels(kind: string, targets: MetaChannel[]) {
+    let imported = 0
+    let failed = 0
+    for (const ch of targets) {
+      try {
+        const r = await metaApi.syncHistory({ channel: ch.id, kind, limit: 50 })
+        imported += Number(r?.imported ?? 0)
+      } catch { failed += 1 }
+    }
+    return { imported, failed }
+  }
+
   const channels = status?.channels ?? []
   const pages = channels.filter((c) => c.type === 'Facebook Page')
   const instagrams = channels.filter((c) => c.type === 'Instagram Professional Account')
@@ -263,7 +277,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
       {tab === 'overview' ? <Overview status={status} connections={status?.connections ?? []} accountName={accountName} setAccountName={setAccountName} loaded={loaded} isManager={isManager} onConnect={() => connectAccount()} onReconnect={(id: string) => connectAccount(id)} onSync={() => run(async () => { await metaApi.syncAssets({ company }); setNotice('Assets synced.'); await load() })} /> : null}
 
-      {tab === 'inbox' ? <Inbox threads={threads} selected={selectedThread} messages={messages} messageText={messageText} setMessageText={setMessageText} templateName={templateName} setTemplateName={setTemplateName} channels={channels} users={users} canManage={isManager} onAssign={(thread: MetaConversationThread, assignedTo: string) => run(async () => { await metaApi.assignConversation({ conversation_id: thread.conversationId, assigned_to: assignedTo, company: thread.company || company }); setNotice('Conversation assignment updated.'); await load(); await loadThread(thread) })} onSelect={(t: MetaConversationThread) => void loadThread(t)} onSend={() => run(async () => {
+      {tab === 'inbox' ? <div className="space-y-3">{isManager ? <div className="flex flex-wrap items-center justify-end gap-2"><Button size="sm" variant="outline" onClick={() => run(async () => { const r = await syncChannels('chats', channels.filter((c) => c.type !== 'Ad Account' && c.type !== 'Catalogue')); setNotice(`Chat sync complete — ${r.imported} imported${r.failed ? ` · ${r.failed} channel${r.failed === 1 ? '' : 's'} failed` : ''}.`); await load() })} disabled={busy || loading}><CloudDownload className={busy ? 'size-4 animate-spin' : 'size-4'} />Sync chats</Button></div> : null}<Inbox threads={threads} selected={selectedThread} messages={messages} messageText={messageText} setMessageText={setMessageText} templateName={templateName} setTemplateName={setTemplateName} channels={channels} users={users} canManage={isManager} onAssign={(thread: MetaConversationThread, assignedTo: string) => run(async () => { await metaApi.assignConversation({ conversation_id: thread.conversationId, assigned_to: assignedTo, company: thread.company || company }); setNotice('Conversation assignment updated.'); await load(); await loadThread(thread) })} onSelect={(t: MetaConversationThread) => void loadThread(t)} onSend={() => run(async () => {
         if (!selectedThread?.channel || !selectedThread.conversationId) throw new Error('Select a conversation')
         await metaApi.sendMessage({ channel: selectedThread.channel, recipient_id: selectedThread.conversationId, message: messageText })
         setMessageText(''); setNotice('Message sent.'); await loadThread(selectedThread)
@@ -271,11 +285,13 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         if (!selectedThread?.channel || !selectedThread.conversationId) throw new Error('Select a conversation')
         await metaApi.sendTemplate({ channel: selectedThread.channel, recipient_id: selectedThread.conversationId, template_name: templateName, language_code: 'en_US', components: [] })
         setNotice('Template sent.'); await loadThread(selectedThread)
-      })} /> : null}
+      })} /></div> : null}
 
-      {tab === 'feed' ? <FeedTab company={company} channels={channels} /> : null}
+      {tab === 'feed' ? <FeedTab company={company} channels={channels} canSync={isManager} /> : null}
 
-      {tab === 'leads' ? <Leads leads={leads} users={users} canManage={isManager} onCreate={(event_id: string) => run(async () => { await metaApi.createLead({ event_id }); setNotice('Lead created/linked.'); await load() })} onAssign={(eventId: string, assignedTo: string) => run(async () => { await metaApi.assignLead({ event_id: eventId, assigned_to: assignedTo }); setNotice('Lead assignment updated.'); await load() })} /> : null}
+      {tab === 'subs' ? <FeedTab variant="subs" company={company} channels={channels} /> : null}
+
+      {tab === 'leads' ? <div className="space-y-3">{isManager ? <div className="flex flex-wrap items-center justify-end gap-2"><Button size="sm" variant="outline" onClick={() => run(async () => { const r = await syncChannels('leads', pages); setNotice(r.imported ? `Lead Ads sync complete — ${r.imported} new lead${r.imported === 1 ? '' : 's'} imported.` : 'Lead Ads sync complete — no new responses since the last sync.'); await load() })} disabled={busy || loading || !pages.length}><CloudDownload className={busy ? 'size-4 animate-spin' : 'size-4'} />Sync lead forms</Button></div> : null}<Leads leads={leads} users={users} canManage={isManager} onCreate={(event_id: string) => run(async () => { await metaApi.createLead({ event_id }); setNotice('Lead created/linked.'); await load() })} onAssign={(eventId: string, assignedTo: string) => run(async () => { await metaApi.assignLead({ event_id: eventId, assigned_to: assignedTo }); setNotice('Lead assignment updated.'); await load() })} /></div> : null}
 
       {tab === 'ads' ? <div className="space-y-5"><AdsManager company={company} /><Ads channels={adAccounts} value={adChannel} onChange={setAdChannel} insights={insights} form={adUpdate} setForm={setAdUpdate} onLoad={() => run(async () => {
         const ch = adChannel || adAccounts[0]?.id; if (!ch) throw new Error('No ad account connected')

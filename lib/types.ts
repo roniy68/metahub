@@ -104,7 +104,7 @@ export type MetaIntegrationStatus = {
   capabilitySetup?: Record<string,{label:string;permissions:string[];assets:string[];action:string}>; setupSteps?: Array<{id:string;label:string;ready:boolean;action:string;external?:boolean}>;
   webhookHealth?: { callbackUrl:string; eventCount:number; lastEventAt:string|null; waitingForFirstEvent:boolean }; appConfigured: boolean;
 }
-export type MetaInteraction = { name:string; external_event_id?:string; channel:string; company:string; branch?:string; event_type:string; conversation_id?:string; direction?:string; content_type?:string; external_user_id?:string; sender_name?:string; sender_contact?:string; message_text?:string; crm_lead?:string; assigned_to?:string; status:string; received_at?:string }
+export type MetaInteraction = { name:string; external_event_id?:string; parent_event_id?:string; channel:string; company:string; branch?:string; event_type:string; conversation_id?:string; direction?:string; content_type?:string; external_user_id?:string; sender_name?:string; sender_contact?:string; message_text?:string; payload_json?:string; crm_lead?:string; assigned_to?:string; status:string; received_at?:string }
 export type MetaConversationThread = { conversationId:string; channel?:string; company?:string; branch?:string; senderName?:string; senderContact?:string; lastMessage?:string; lastDirection?:string; contentType?:string; lastReceivedAt?:string; crmLead?:string; assignedTo?:string; status?:string; messageCount:number; latestInteraction?:string }
 export const META_LEAD_STAGES = ['New', 'Engaged', 'Qualified', 'Won', 'Lost'] as const
 export type MetaLeadStage = (typeof META_LEAD_STAGES)[number]
@@ -117,6 +117,7 @@ export type MetaLeadAnalytics = {
   conversion_rate: number
 }
 export type MetaCompanyUser = { id: string; fullName: string; designation?: string; department?: string }
+export type MetaPageFollowers = { company?: string; pages?: Array<{ channel?: string; name?: string; page_id?: string; followers?: number | null }>; total?: number }
 export type MetaConnectionSummary = MetaConnection & { channelCount: number }
 export type MetaLoadAll = {
   company: string
