@@ -84,8 +84,8 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   const [publishChannel, setPublishChannel] = useState('')
   const [publish, setPublish] = useState<PublishForm>({ message: '', link: '', image_url: '', caption: '', reason: 'MetaHub publish', confirm: false })
   const [product, setProduct] = useState<ProductForm>({ retailer_id: '', name: '', price: '', currency: 'BDT', availability: 'in stock', image_url: '', url: '', reason: 'Catalog sync', confirm: false })
-  const [profile, setProfile] = useState<ProfileForm>({ profileName: 'Shared Meta App', appId: '', loginConfigurationId: '', embeddedConfigId: '', graphApiVersion: 'v24.0', appSecret: '', notes: '' })
-  const [connection, setConnection] = useState<ConnectionForm>({ name: '', appId: '', loginConfigurationId: '', embeddedConfigId: '', graphApiVersion: 'v24.0', appSecret: '', webhookVerifyToken: '', notes: '' })
+  const [profile, setProfile] = useState<ProfileForm>({ profileName: 'Shared Meta App', appId: '', loginConfigurationId: '', embeddedConfigId: '', graphApiVersion: 'v27.0', appSecret: '', notes: '' })
+  const [connection, setConnection] = useState<ConnectionForm>({ name: '', appId: '', loginConfigurationId: '', embeddedConfigId: '', graphApiVersion: 'v27.0', appSecret: '', webhookVerifyToken: '', notes: '' })
   const [accountName, setAccountName] = useState('')
   const [loaded, setLoaded] = useState<MetaLoadAll | null>(null)
 
@@ -694,7 +694,7 @@ function Setup({ status, company, profile, setProfile, connection, setConnection
     <WizardStep index={4} title="Connect, import & channels" hint={configurationMode === 'system_user_token' ? (status?.systemTokenConfigured ? 'System user token active' : 'Paste a system user token') : configurationMode === 'manual_assets' ? 'Per-asset tokens' : status?.authorizationConfigured || (status?.channels ?? []).length ? 'Authorized' : 'Choose how this company connects'} done={doneMap.import} open={!!openMap.import} onToggle={() => toggle('import')}>
       <div className="space-y-3">
         {configurationMode === 'system_user_token' ? (
-          <SystemUserTokenPanel company={company} tokenConfigured={!!status?.systemTokenConfigured} canManage={canEditPlatformApp} onSaved={(message: string, cleared?: boolean) => { onSystemTokenSaved(message); if (!cleared) void activation.start() }} />
+          <SystemUserTokenPanel company={company} channels={status?.channels ?? []} tokenConfigured={!!status?.systemTokenConfigured} canManage={canEditPlatformApp} onSaved={(message: string, cleared?: boolean) => { onSystemTokenSaved(message); if (!cleared) void activation.start() }} />
         ) : configurationMode === 'manual_assets' ? (
           <ManualAssetPanel company={company} channels={status?.channels ?? []} onSaved={onSystemTokenSaved} />
         ) : (

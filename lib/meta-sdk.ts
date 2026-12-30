@@ -53,7 +53,7 @@ declare global {
 const SDK_SRC = 'https://connect.facebook.net/en_US/sdk.js'
 const SDK_SCRIPT_ID = 'cw-meta-fb-sdk'
 const SDK_TIMEOUT_MS = 15_000
-const DEFAULT_GRAPH_VERSION = 'v24.0'
+const DEFAULT_GRAPH_VERSION = 'v27.0'
 
 let sdkPromise: Promise<void> | null = null
 let sdkAppId: string | null = null
