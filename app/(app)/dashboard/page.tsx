@@ -1,148 +1,496 @@
-import { Building2, CircleUserRound, KeyRound, ShieldCheck } from 'lucide-react'
+import Link from 'next/link'
+import { cookies } from 'next/headers'
+import {
+  Activity,
+  ArrowRight,
+  Building2,
+  Filter,
+  Globe,
+  Inbox,
+  Megaphone,
+  Phone,
+  Radio,
+  ShieldCheck,
+  Target,
+  Users,
+  Workflow,
+  Zap,
+} from 'lucide-react'
 import { SectionCard } from '@/components/section-card'
 import { StatCard } from '@/components/stat-card'
 import { Badge } from '@/components/ui/badge'
+import { COMPANY_COOKIE_NAME, ERP_METHODS } from '@/lib/config'
+import { serverFrappeRequest } from '@/lib/api/frappe'
 import { requireUser } from '@/lib/auth/session'
+import type { MetaDashboardSummary } from '@/lib/types'
 
 export const metadata = { title: 'Dashboard' }
 
-function Detail({ label, value }: { label: string; value: string }) {
+type StageRow = { stage: string; count: number }
+
+function StageBar({ rows, accent }: { rows: StageRow[]; accent?: string }) {
+  const max = Math.max(1, ...rows.map((row) => row.count))
   return (
-    <div className="min-w-0">
-      <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</dt>
-      <dd className="mt-1 truncate text-sm font-medium text-slate-900" title={value}>
-        {value}
-      </dd>
+    <div className="space-y-2.5">
+      {rows.map((row) => (
+        <div key={row.stage || '—'} className="grid grid-cols-[7.5rem_1fr_3rem] items-center gap-3">
+          <span className="truncate text-xs font-semibold text-slate-600" title={row.stage || '—'}>
+            {row.stage || '—'}
+          </span>
+          <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={`h-full rounded-full ${accent ?? 'bg-gradient-to-r from-indigo-500 to-sky-400'}`}
+              style={{ width: `${Math.max(row.count > 0 ? 4 : 0, (row.count / max) * 100)}%` }}
+            />
+          </div>
+          <span className="text-right text-xs font-bold tabular-nums text-slate-900">{row.count}</span>
+        </div>
+      ))}
     </div>
   )
 }
 
+function QuickAction({
+  href,
+  label,
+  hint,
+  icon: Icon,
+}: {
+  href: string
+  label: string
+  hint: string
+  icon: React.ComponentType<{ className?: string }>
+}) {
+  return (
+    <Link
+      href={href}
+      className="group flex items-center gap-3 rounded-xl border border-slate-200 bg-white/70 px-4 py-3 shadow-sm transition hover:border-indigo-300 hover:shadow-md"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition group-hover:bg-indigo-600 group-hover:text-white">
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-bold text-slate-950">{label}</span>
+        <span className="block truncate text-xs text-slate-500">{hint}</span>
+      </span>
+      <ArrowRight className="size-4 shrink-0 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-indigo-500" />
+    </Link>
+  )
+}
+
+function StatusDot({ status }: { status: string }) {
+  const normalized = (status || '').toLowerCase()
+  const tone =
+    normalized === 'connected' || normalized === 'active' || normalized === 'verified'
+      ? 'bg-emerald-500'
+      : normalized === 'pending' || normalized === 'expired'
+        ? 'bg-amber-500'
+        : normalized === 'disabled' || normalized === 'error'
+          ? 'bg-rose-500'
+          : 'bg-slate-300'
+  return <span className={`inline-block size-2 shrink-0 rounded-full ${tone}`} aria-hidden />
+}
+
+const META_ACCESS_ROLES = new Set(['Meta Manager', 'Meta Agent', 'Meta Content', 'Meta Analyst'])
+
 export default async function DashboardPage() {
   const user = await requireUser()
+  const cookieStore = await cookies()
+  const company = cookieStore.get(COMPANY_COOKIE_NAME)?.value
+
   const firstName = user.name.split(/\s+/)[0] || user.name
   const elevated = user.isAdministrator || user.isWorkshopAdmin
+  const hasMetaAccess = elevated || user.roles.some((role) => META_ACCESS_ROLES.has(role))
+
+  let summary: MetaDashboardSummary | null = null
+  let summaryError = ''
+  if (hasMetaAccess) {
+    try {
+      const query = company ? `?company=${encodeURIComponent(company)}` : ''
+      summary = await serverFrappeRequest<MetaDashboardSummary>(`${ERP_METHODS.metaDashboardSummary}${query}`)
+    } catch (error) {
+      summaryError = error instanceof Error ? error.message : 'Meta summary unavailable'
+    }
+  }
+  const pipeline = summary?.pipeline
+  const crmLeads = summary?.crmLeads
+  const crmDeals = summary?.crmDeals
+  const inbox = summary?.inbox
+  const calls = summary?.calls
+  const webhooks = summary?.webhooks
+  const channels = summary?.channels ?? []
+  const activity = summary?.activity ?? []
+  const connectedChannels = channels.filter((channel) => (channel.status || '').toLowerCase() === 'connected').length
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600">
-            Overview
-          </p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600">Command center</p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
             Welcome back, <span className="meta-text-gradient">{firstName}</span>
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            ERP session active. Protected routes read identity and access from the server.
+            {company ? (
+              <>
+                Scoping to <span className="font-semibold text-slate-700">{company}</span>
+              </>
+            ) : (
+              'All companies in your scope, live from the ERP.'
+            )}
           </p>
         </div>
-        <Badge variant="secondary" className="bg-emerald-50 text-emerald-700">
-          Signed in
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {company ? (
+            <Badge variant="secondary" className="bg-indigo-50 text-indigo-700">
+              <Building2 className="mr-1 size-3" /> {company}
+            </Badge>
+          ) : null}
+          <Badge variant="secondary" className="bg-emerald-50 text-emerald-700">
+            Signed in
+          </Badge>
+        </div>
       </div>
 
+      {summaryError && !summary ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span className="font-semibold">Meta metrics unavailable:</span> {summaryError}
+        </div>
+      ) : null}
+
+      {!hasMetaAccess ? (
+        <SessionPanel user={user} elevated={elevated} />
+      ) : (
+        <DashboardMetrics
+          pipeline={pipeline}
+          crmLeads={crmLeads}
+          crmDeals={crmDeals}
+          inbox={inbox}
+          calls={calls}
+          webhooks={webhooks}
+          channels={channels}
+          activity={activity}
+          connectedChannels={connectedChannels}
+          user={user}
+          elevated={elevated}
+        />
+      )}
+    </div>
+  )
+}
+
+type SessionUser = Awaited<ReturnType<typeof requireUser>>
+
+function SessionPanel({ user, elevated }: { user: SessionUser; elevated: boolean }) {
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      <SectionCard title="Session" description="Identity supplied by the ERP session." icon={ShieldCheck}>
+        <dl className="grid gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">User</dt>
+            <dd className="mt-1 truncate text-sm font-medium text-slate-900" title={user.name}>
+              {user.name}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Access</dt>
+            <dd className="mt-1 text-sm font-medium text-slate-900">
+              {elevated ? 'Elevated' : 'Standard'} · {user.roles.length} roles
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Shop scope</dt>
+            <dd className="mt-1 truncate text-sm font-medium text-slate-900" title={user.shopIds.join(', ')}>
+              {user.shopIds.length ? user.shopIds.join(', ') : '—'}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Email</dt>
+            <dd className="mt-1 truncate text-sm font-medium text-slate-900" title={user.email || ''}>
+              {user.email || '—'}
+            </dd>
+          </div>
+        </dl>
+        {user.roles.length ? (
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            {user.roles.slice(0, 10).map((role) => (
+              <Badge key={role} variant="secondary" className="bg-indigo-50 text-indigo-700">
+                {role}
+              </Badge>
+            ))}
+          </div>
+        ) : null}
+      </SectionCard>
+      <SectionCard title="Capabilities" description="Raw ERP capability list. UI guards never replace ERP authorization." icon={KeyRoundSquare}>
+        {user.capabilities.length ? (
+          <div className="flex flex-wrap gap-2">
+            {user.capabilities.slice(0, 24).map((capability) => (
+              <Badge key={capability} variant="outline" className="font-mono text-[11px]">
+                {capability}
+              </Badge>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">ERP may rely on roles instead of capability strings.</p>
+        )}
+      </SectionCard>
+    </div>
+  )
+}
+
+function KeyRoundSquare({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+      <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+    </svg>
+  )
+}
+
+type DashboardMetricsProps = {
+  pipeline?: MetaDashboardSummary['pipeline']
+  crmLeads?: MetaDashboardSummary['crmLeads']
+  crmDeals?: MetaDashboardSummary['crmDeals']
+  inbox?: MetaDashboardSummary['inbox']
+  calls?: MetaDashboardSummary['calls']
+  webhooks?: MetaDashboardSummary['webhooks']
+  channels: MetaDashboardSummary['channels']
+  activity: MetaDashboardSummary['activity']
+  connectedChannels: number
+  user: SessionUser
+  elevated: boolean
+}
+
+function DashboardMetrics({
+  pipeline,
+  crmLeads,
+  crmDeals,
+  inbox,
+  calls,
+  webhooks,
+  channels,
+  activity,
+  connectedChannels,
+  user,
+  elevated,
+}: DashboardMetricsProps) {
+  return (
+    <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Account"
-          value={user.name}
-          hint={user.email || 'No email on file'}
-          icon={CircleUserRound}
+          label="Meta pipeline"
+          value={pipeline?.total ?? 0}
+          hint={
+            pipeline && pipeline.total > 0
+              ? `${Math.round(pipeline.conversionRate * 100)}% resolved (Won+Lost)`
+              : 'Lead ads not synced yet'
+          }
+          icon={Filter}
         />
         <StatCard
-          label="Roles"
-          value={user.roles.length}
-          hint={user.roles.length ? user.roles.slice(0, 2).join(', ') : 'No mapped roles'}
-          icon={ShieldCheck}
+          label="CRM leads"
+          value={crmLeads?.total ?? 0}
+          hint={
+            crmLeads
+              ? `+${crmLeads.today} today · +${crmLeads.week} this week`
+              : 'No CRM lead data'
+          }
+          icon={Target}
         />
         <StatCard
-          label="Shop scope"
-          value={user.shopIds.length}
-          hint={user.shopIds.length ? 'ERP-scoped shops' : 'No shop scope returned'}
-          icon={Building2}
+          label="Inbox"
+          value={inbox?.conversations ?? 0}
+          hint={
+            inbox
+              ? `${inbox.unread} unread · ${inbox.messagesToday} messages today`
+              : 'No inbox data'
+          }
+          icon={Inbox}
         />
         <StatCard
-          label="Capabilities"
-          value={user.capabilities.length}
-          hint={user.capabilities.length ? 'From ERP session' : 'No capabilities returned'}
-          icon={KeyRound}
+          label="Calls"
+          value={calls?.total ?? 0}
+          hint={calls ? `${calls.today} today · ${calls.missed} missed` : 'No call data'}
+          icon={Phone}
         />
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <SectionCard
-          title="Access"
-          description="Normalized frontend roles derived from the ERP session."
-          icon={ShieldCheck}
-          className="scroll-mt-20"
+          title="Lead-ad pipeline"
+          description="Meta lead events by funnel stage."
+          icon={Filter}
         >
-          <div id="access" className="scroll-mt-20">
-            <div className="flex flex-wrap gap-2">
-              {user.roles.length ? (
-                user.roles.map((role) => (
-                  <Badge key={role} variant="secondary" className="bg-indigo-50 text-indigo-700">
-                    {role}
-                  </Badge>
-                ))
-              ) : (
-                <Badge variant="outline">No mapped roles</Badge>
-              )}
+          {pipeline && pipeline.total > 0 ? (
+            <StageBar rows={pipeline.byStage.map((row) => ({ stage: row.stage, count: row.count }))} />
+          ) : (
+            <div className="rounded-lg border border-dashed border-slate-300 py-8 text-center">
+              <p className="text-sm font-medium text-slate-900">No Meta lead events yet</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Import lead forms or connect webhooks to populate this funnel.
+              </p>
             </div>
-            <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
-              <span className="font-semibold text-slate-900">
-                {elevated ? 'Elevated access' : 'Standard access'}
-              </span>
-              <span className="ml-2 text-slate-500">
-                {elevated
-                  ? 'Administrator flags bypass frontend role guards.'
-                  : 'Frontend guards apply; ERP still enforces authorization.'}
-              </span>
-            </div>
-          </div>
+          )}
         </SectionCard>
 
         <SectionCard
-          title="ERP session"
-          description="Identity supplied by workshop.api.auth.me."
-          icon={CircleUserRound}
+          title="CRM funnel"
+          description="Frappe CRM leads by status, deals by stage."
+          icon={Target}
         >
-          <div id="session" className="scroll-mt-20">
-            <dl className="grid gap-4 sm:grid-cols-2">
-              <Detail label="User ID" value={user.id} />
-              <Detail label="Email" value={user.email || '—'} />
-              <Detail label="Site" value={user.siteName || '—'} />
-              <Detail
-                label="Shops"
-                value={user.shopIds.length ? user.shopIds.join(', ') : '—'}
-              />
-            </dl>
+          <div className="space-y-5">
+            <div>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                Leads {crmLeads ? `· ${crmLeads.total}` : ''}
+              </p>
+              {crmLeads && crmLeads.byStatus.length ? (
+                <StageBar
+                  rows={crmLeads.byStatus.map((row) => ({ stage: row.key, count: row.count }))}
+                  accent="bg-gradient-to-r from-emerald-500 to-teal-400"
+                />
+              ) : (
+                <p className="text-xs text-slate-500">No CRM leads in scope.</p>
+              )}
+            </div>
+            <div>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                Deals {crmDeals ? `· ${crmDeals.total}` : ''}
+              </p>
+              {crmDeals && crmDeals.byStatus.length ? (
+                <StageBar
+                  rows={crmDeals.byStatus.map((row) => ({ stage: row.key, count: row.count }))}
+                  accent="bg-gradient-to-r from-amber-500 to-orange-400"
+                />
+              ) : (
+                <p className="text-xs text-slate-500">No deals linked to Meta leads yet.</p>
+              )}
+            </div>
           </div>
         </SectionCard>
       </div>
 
-      <SectionCard
-        title="Capabilities"
-        description="Raw ERP capability list. UI guards never replace ERP authorization."
-        icon={KeyRound}
-      >
-        <div id="capabilities" className="scroll-mt-20">
-          {user.capabilities.length ? (
-            <div className="flex flex-wrap gap-2">
-              {user.capabilities.map((capability) => (
-                <Badge key={capability} variant="outline" className="font-mono text-[11px]">
-                  {capability}
-                </Badge>
+      <div className="grid gap-5 lg:grid-cols-3">
+        <SectionCard title="Channels" description="Connected Meta assets in scope." icon={Radio} className="lg:col-span-1">
+          {channels.length ? (
+            <ul className="space-y-2.5">
+              {channels.slice(0, 8).map((channel) => (
+                <li key={channel.id} className="flex items-center gap-2.5">
+                  <StatusDot status={channel.status} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-slate-900" title={channel.name}>
+                      {channel.name}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500">{channel.type || 'Channel'}</span>
+                  </span>
+                  {!channel.enabled ? (
+                    <Badge variant="outline" className="text-[10px]">
+                      off
+                    </Badge>
+                  ) : null}
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
-            <div className="rounded-lg border border-dashed border-slate-300 py-10 text-center">
-              <p className="text-sm font-medium text-slate-900">No capabilities returned</p>
+            <p className="text-sm text-slate-500">No channels in this scope.</p>
+          )}
+          {channels.length ? (
+            <p className="mt-4 text-xs text-slate-500">
+              {connectedChannels} of {channels.length} connected
+            </p>
+          ) : null}
+        </SectionCard>
+
+        <SectionCard title="Recent conversations" description="Latest inbox activity." icon={Activity} className="lg:col-span-2">
+          {activity.length ? (
+            <ul className="space-y-2.5">
+              {activity.map((item) => (
+                <li key={item.id}>
+                  <Link
+                    href="/meta/contacts"
+                    className="flex items-center gap-3 rounded-lg border border-slate-100 px-3 py-2.5 transition hover:border-indigo-200 hover:bg-indigo-50/40"
+                  >
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+                      <Users className="size-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-slate-900">
+                        {item.channel || item.channelType || 'Conversation'}
+                      </span>
+                      <span className="block truncate text-xs text-slate-500" title={item.lastMessage}>
+                        {item.lastMessage || '—'}
+                      </span>
+                    </span>
+                    {item.unreadCount > 0 ? (
+                      <Badge className="bg-indigo-600 text-white">{item.unreadCount}</Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[10px]">
+                        {item.status || 'open'}
+                      </Badge>
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="rounded-lg border border-dashed border-slate-300 py-8 text-center">
+              <p className="text-sm font-medium text-slate-900">No conversations yet</p>
               <p className="mt-1 text-xs text-slate-500">
-                ERP may rely on roles instead of capability strings.
+                Incoming WhatsApp, Messenger, or Instagram messages will appear here.
               </p>
             </div>
           )}
-        </div>
-      </SectionCard>
-    </div>
+        </SectionCard>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <SectionCard title="Quick actions" description="Jump into the surfaces you use most." icon={Zap}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <QuickAction href="/meta" label="MetaHub workspace" hint="Inbox, feed, assets" icon={Globe} />
+            <QuickAction href="/meta/contacts" label="Contacts" hint="People & funnel" icon={Users} />
+            <QuickAction href="/meta/leads" label="Leads" hint="Lead events & stages" icon={Target} />
+            <QuickAction href="/meta/calls" label="Calls" hint="Call log & dialer" icon={Phone} />
+            <QuickAction href="/meta/automations" label="Automations" hint="Rules & flows" icon={Workflow} />
+            <QuickAction href="/meta/broadcasts" label="Broadcasts" hint="Campaign sends" icon={Megaphone} />
+          </div>
+        </SectionCard>
+
+        <SectionCard title="Session & access" description="Identity supplied by the ERP session." icon={ShieldCheck}>
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">User</dt>
+              <dd className="mt-1 truncate text-sm font-medium text-slate-900" title={user.name}>
+                {user.name}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Access</dt>
+              <dd className="mt-1 text-sm font-medium text-slate-900">
+                {elevated ? 'Elevated' : 'Standard'} · {user.roles.length} roles
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Shop scope</dt>
+              <dd className="mt-1 truncate text-sm font-medium text-slate-900" title={user.shopIds.join(', ')}>
+                {user.shopIds.length ? user.shopIds.join(', ') : '—'}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Webhooks (24h)</dt>
+              <dd className="mt-1 text-sm font-medium text-slate-900">
+                {webhooks ? `${webhooks.last24h} received · ${webhooks.failed} failed` : '—'}
+              </dd>
+            </div>
+          </dl>
+          {user.roles.length ? (
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {user.roles.slice(0, 8).map((role) => (
+                <Badge key={role} variant="secondary" className="bg-indigo-50 text-indigo-700">
+                  {role}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+        </SectionCard>
+      </div>
+    </>
   )
 }

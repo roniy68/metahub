@@ -72,6 +72,7 @@ export const ERP_METHODS = {
   metaLeadEvents: '/api/method/workshop.api.crm_meta.lead_events',
   metaMoveLeadStage: '/api/method/workshop.api.crm_meta.move_lead_stage',
   metaLeadAnalytics: '/api/method/workshop.api.crm_meta.lead_analytics',
+  metaDashboardSummary: '/api/method/workshop.api.crm_meta.dashboard_summary',
   metaAssignLeadEvent: '/api/method/workshop.api.crm_meta.assign_lead_event',
   metaCreateLead: '/api/method/workshop.api.crm_meta.create_lead',
   metaInteractions: '/api/method/workshop.api.crm_meta.interactions',

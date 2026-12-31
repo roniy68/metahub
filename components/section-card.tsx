@@ -1,11 +1,10 @@
-import type { LucideIcon } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
 type SectionCardProps = {
   title: string
   description?: string
-  icon?: LucideIcon
+  icon?: React.ComponentType<{ className?: string }>
   children: React.ReactNode
   className?: string
   contentClassName?: string

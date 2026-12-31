@@ -177,6 +177,27 @@ export type MetaContactDetail = {
 
 export type MetaContactConvertResult = { contact: string; lead: string; created: boolean; leadStatus?: string | null }
 
+/** Command-center payload for the /dashboard page (workshop.api.crm_meta.dashboard_summary). */
+export type MetaDashboardSummary = {
+  companies: string[]
+  pipeline: { byStage: Array<{ stage: string; count: number }>; total: number; conversionRate: number }
+  crmLeads: { byStatus: Array<{ key: string; count: number }>; total: number; today: number; week: number }
+  crmDeals: { byStatus: Array<{ key: string; count: number }>; total: number }
+  inbox: { contacts: number; conversations: number; unread: number; messagesToday: number; messagesWeek: number }
+  calls: { total: number; today: number; missed: number }
+  webhooks: { last24h: number; failed: number }
+  channels: Array<{ id: string; name: string; type: string; status: string; enabled: number }>
+  activity: Array<{
+    id: string
+    channel: string
+    channelType: string
+    status: string
+    unreadCount: number
+    lastMessageAt: string
+    lastMessage: string
+  }>
+}
+
 export type MetaMessage = {
   id: string; externalMessageId: string; company: string; conversation: string; channel: string;
   direction: string; messageType: string; text?: string | null; templateName?: string | null; languageCode?: string | null;
