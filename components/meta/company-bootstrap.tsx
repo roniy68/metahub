@@ -6,7 +6,7 @@ import { metaApi } from '@/lib/meta/client'
 
 /**
  * Ensures a company context cookie exists before Meta surfaces fetch data.
- * Without this, a direct visit to /meta/inbox (etc.) would fail with
+ * Without this, a direct visit to /meta (etc.) would fail with
  * COMPANY_REQUIRED until the user happens to open /meta setup first.
  */
 export function CompanyBootstrap({ children }: { children: React.ReactNode }) {

@@ -5,6 +5,7 @@ import {
   subscribeMetaRealtime,
   type MetaPulseCompanies,
   type PulseChange,
+  type PulseTransport,
 } from '@/lib/meta/socket'
 
 export type { MetaPulseCompanies, MetaPulseSignal, PulseChange, PulseTransport } from '@/lib/meta/socket'
@@ -18,10 +19,11 @@ type PulseOptions = {
    */
   intervalMs?: number
   /**
-   * Fired with the companies whose watermarks moved since the previous pulse.
-   * The first pulse establishes the baseline and does not fire.
+   * Fired with the companies whose watermarks moved since the previous pulse,
+   * plus the full fresh watermark map (useful for counts). The first pulse
+   * establishes the baseline and does not fire.
    */
-  onChange?: (changed: PulseChange[]) => void
+  onChange?: (changed: PulseChange[], companies: MetaPulseCompanies) => void
 }
 
 export function movedSignals(
@@ -68,6 +70,7 @@ export function useMetaRealtime(options: PulseOptions = {}) {
 
   const [pulse, setPulse] = useState<MetaPulseCompanies | null>(null)
   const [connected, setConnected] = useState(false)
+  const [transport, setTransport] = useState<PulseTransport | null>(null)
   const previousRef = useRef<MetaPulseCompanies | null>(null)
 
   useEffect(() => {
@@ -79,14 +82,17 @@ export function useMetaRealtime(options: PulseOptions = {}) {
           previousRef.current = companies
           setPulse(companies)
           setConnected(true)
-          if (changed.length > 0) onChangeRef.current?.(changed)
+          if (changed.length > 0) onChangeRef.current?.(changed, companies)
         },
-        onTransport: (transport) => setConnected(transport !== null),
+        onTransport: (next) => {
+          setTransport(next)
+          setConnected(next !== null)
+        },
       },
       intervalMs,
     )
     return unsubscribe
   }, [enabled, intervalMs])
 
-  return { pulse, connected }
+  return { pulse, connected, transport }
 }

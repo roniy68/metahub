@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { metaApi, type MetaAssetOption, type MetaCatalogProduct, type MetaInsight } from '@/lib/meta/client'
 import { AdsManager } from '@/components/meta/ads-manager'
 import { CompanySetupGuide } from '@/components/meta/company-setup-guide'
+import { LiveDot } from '@/components/meta/live-dot'
 import { ConfigurationModeSelector, CredentialSectionStatus, FALLBACK_CONFIGURATION_MODES, ManualAssetPanel, SystemUserTokenPanel } from '@/components/meta/configuration-modes'
 import { ActivationPanel, useActivation } from '@/components/meta/activation-console'
 import { CatalogManager } from '@/components/meta/catalog-manager'
@@ -19,6 +20,7 @@ import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { FeedTab } from '@/components/meta/feed-tab'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
 import { PanelTabs } from '@/components/meta/panel-tabs'
+import { useToaster } from '@/components/ui/toaster'
 import { getCompanyContext, setCompanyContext } from '@/lib/api/client'
 import { useLocalStorageState } from '@/hooks/use-local-storage-state'
 import { useCompanyContext } from '@/hooks/use-company-context'
@@ -61,14 +63,23 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
       (!item.content || isManager || isContent) &&
       (!item.analyst || isManager || isAnalyst),
   )
-  const tab = (visibleTabs.find((item) => item.id === search.get('tab'))?.id ?? visibleTabs[0]?.id ?? 'inbox') as Tab
-  const [company, setCompany] = useState(search.get('company') || getCompanyContext() || user.shopIds[0] || '')
+  // Tab selection lives in localStorage (clean URLs): a stale value from a
+  // previous session is validated against the visible tabs on every render.
+  const [storedTab, setStoredTab] = useLocalStorageState<string>('metahub-meta-tab', 'inbox')
+  const tab = (visibleTabs.some((item) => item.id === storedTab) ? storedTab : visibleTabs[0]?.id ?? 'inbox') as Tab
+  const [company, setCompany] = useState(() => getCompanyContext() || user.shopIds[0] || '')
   const [status, setStatus] = useState<MetaIntegrationStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, startBusy] = useTransition()
   const [noticeState, setNoticeState] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null)
   const notice = noticeState?.text ?? null
-  const setNotice = (text: string | null, tone: 'ok' | 'warn' = 'ok') => setNoticeState(text ? { text, tone } : null)
+  const toaster = useToaster()
+  const setNotice = (text: string | null, tone: 'ok' | 'warn' = 'ok') => {
+    setNoticeState(text ? { text, tone } : null)
+    // Every workspace notice also pops as a Facebook-style toast; the id keeps
+    // the stack coalesced so bursts of syncs replace one card instead of piling up.
+    if (text) toaster.push({ id: 'meta-workspace-notice', title: tone === 'warn' ? 'Needs attention' : 'MetaHub', body: text, tone: tone === 'warn' ? 'error' : 'success', durationMs: 6_000 })
+  }
   const [error, setError] = useState<string | null>(null)
   const [threads, setThreads] = useState<MetaConversationThread[]>([])
   const [leads, setLeads] = useState<MetaLeadEvent[]>([])
@@ -104,10 +115,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   }, [status, user.shopIds])
 
   function selectTab(next: Tab) {
-    const params = new URLSearchParams(search.toString())
-    params.set('tab', next)
-    if (company) params.set('company', company)
-    router.replace(`${pathname}?${params.toString()}`)
+    setStoredTab(next)
   }
 
   async function load(nextCompany = company) {
@@ -152,7 +160,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
   // Near-realtime: heavy lists reload only when the watermark pulse shows the
   // selected company's leads/interactions/conversations actually moved.
-  useMetaRealtime({
+  const { transport } = useMetaRealtime({
     enabled: true,
     onChange: (changed) => {
       const relevant = changed.filter((c) => !company || c.company === company)
@@ -170,10 +178,9 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
     const callbackOk = search.get('connected') === '1'
     const callbackNotice = search.get('notice')
     const callbackCompany = search.get('company') || company
-    const params = new URLSearchParams(search.toString())
-    for (const key of ['connected', 'notice', 'connection']) params.delete(key)
-    if (callbackCompany) params.set('company', callbackCompany)
-    router.replace(`${pathname}?${params.toString()}`)
+    // Consume the OAuth callback params, then leave a clean URL behind: the
+    // tab lives in localStorage and the company in the shared context.
+    router.replace(pathname)
     startBusy(async () => {
       setError(null)
       try {
@@ -241,9 +248,10 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
     <div className="flex flex-col gap-3 lg:h-full lg:overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-indigo-600">Meta Business</p>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">MetaHub integration</h1>
+            <LiveDot transport={transport} />
           </div>
           <p className="mt-0.5 truncate text-xs text-slate-500" title="Connect Meta assets, manage inbox and leads, review ads, sync catalog data, and publish content through the Frappe-backed Meta contract.">Connect Meta assets, manage inbox and leads, review ads, sync catalog data, and publish content.</p>
         </div>

@@ -247,9 +247,26 @@
   }
 }
 
+/* Facebook-style toast: slides up from the bottom edge and settles. */
+@keyframes mh-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-mh-toast-in {
+  animation: mh-toast-in 260ms cubic-bezier(0.21, 1.02, 0.73, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-mh-float,
-  .animate-mh-float-delayed {
+  .animate-mh-float-delayed,
+  .animate-mh-toast-in {
     animation: none;
   }
 }
