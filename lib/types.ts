@@ -185,6 +185,13 @@ export type MetaDashboardSummary = {
   pipeline: { byStage: Array<{ stage: string; count: number }>; total: number; conversionRate: number }
   crmLeads: { byStatus: Array<{ key: string; count: number }>; total: number; today: number; week: number }
   crmDeals: { byStatus: Array<{ key: string; count: number }>; total: number }
+  supplyChain: {
+    serviceOrders: Array<{ key: string; count: number }>
+    jobs: Array<{ key: string; count: number }>
+    partRequests: Array<{ key: string; count: number }>
+    purchaseOrders: Array<{ key: string; count: number }>
+    total: number
+  }
   inbox: { contacts: number; conversations: number; unread: number; messagesToday: number; messagesWeek: number }
   calls: { total: number; today: number; missed: number }
   webhooks: { last24h: number; failed: number }

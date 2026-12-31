@@ -50,6 +50,40 @@ function StageBar({ rows, accent }: { rows: StageRow[]; accent?: string }) {
   )
 }
 
+function SupplyLeg({ label, rows, accent }: { label: string; rows: Array<{ key: string; count: number }>; accent?: string }) {
+  const total = rows.reduce((sum, row) => sum + row.count, 0)
+  const top = [...rows].sort((a, b) => b.count - a.count).slice(0, 4)
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white/70 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</span>
+        <span className="text-lg font-black tabular-nums text-slate-950">{total.toLocaleString()}</span>
+      </div>
+      {top.length ? (
+        <ul className="mt-2 space-y-1.5">
+          {top.map((row) => {
+            const pct = total ? Math.round((row.count / total) * 100) : 0
+            return (
+              <li key={row.key || '—'} className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-2">
+                <span className="truncate text-[11px] font-semibold text-slate-600" title={row.key || '—'}>{row.key || '—'}</span>
+                <span className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                  <span
+                    className={`block h-full rounded-full ${accent ?? 'bg-gradient-to-r from-indigo-500 to-sky-400'}`}
+                    style={{ width: `${Math.max(row.count > 0 ? 4 : 0, pct)}%` }}
+                  />
+                </span>
+                <span className="text-right text-[11px] font-bold tabular-nums text-slate-700">{row.count.toLocaleString()}</span>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="mt-2 text-[11px] text-slate-400">No records in scope.</p>
+      )}
+    </div>
+  )
+}
+
 function QuickAction({
   href,
   label,
@@ -115,6 +149,7 @@ export default async function DashboardPage() {
   const pipeline = summary?.pipeline
   const crmLeads = summary?.crmLeads
   const crmDeals = summary?.crmDeals
+  const supplyChain = summary?.supplyChain
   const inbox = summary?.inbox
   const calls = summary?.calls
   const webhooks = summary?.webhooks
@@ -165,6 +200,7 @@ export default async function DashboardPage() {
           pipeline={pipeline}
           crmLeads={crmLeads}
           crmDeals={crmDeals}
+          supplyChain={supplyChain}
           inbox={inbox}
           calls={calls}
           webhooks={webhooks}
@@ -250,6 +286,7 @@ type DashboardMetricsProps = {
   pipeline?: MetaDashboardSummary['pipeline']
   crmLeads?: MetaDashboardSummary['crmLeads']
   crmDeals?: MetaDashboardSummary['crmDeals']
+  supplyChain?: MetaDashboardSummary['supplyChain']
   inbox?: MetaDashboardSummary['inbox']
   calls?: MetaDashboardSummary['calls']
   webhooks?: MetaDashboardSummary['webhooks']
@@ -264,6 +301,7 @@ function DashboardMetrics({
   pipeline,
   crmLeads,
   crmDeals,
+  supplyChain,
   inbox,
   calls,
   webhooks,
@@ -367,6 +405,23 @@ function DashboardMetrics({
           </div>
         </SectionCard>
       </div>
+
+      <SectionCard
+        title="Supply chain"
+        description={`Workshop production & procurement legs for the same companies${supplyChain ? ` · ${supplyChain.total.toLocaleString()} records` : ''}.`}
+        icon={Workflow}
+      >
+        {supplyChain ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <SupplyLeg label="Service orders" rows={supplyChain.serviceOrders} accent="bg-gradient-to-r from-indigo-500 to-sky-400" />
+            <SupplyLeg label="Jobs" rows={supplyChain.jobs} accent="bg-gradient-to-r from-emerald-500 to-teal-400" />
+            <SupplyLeg label="Part requests" rows={supplyChain.partRequests} accent="bg-gradient-to-r from-amber-500 to-orange-400" />
+            <SupplyLeg label="Purchase orders" rows={supplyChain.purchaseOrders} accent="bg-gradient-to-r from-rose-500 to-pink-400" />
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500">No supply-chain data in scope.</p>
+        )}
+      </SectionCard>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <SectionCard title="Channels" description="Connected Meta assets in scope." icon={Radio} className="lg:col-span-1">
