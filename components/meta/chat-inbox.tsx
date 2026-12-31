@@ -136,9 +136,10 @@ function Ticks({ kind }: { kind: TickKind }) {
   return null
 }
 
-/** Map delivery-receipt System rows onto outbound message ids: id → latest status. */
-function receiptMap(messages: MetaInteraction[]): Map<string, string> {
-  const map = new Map<string, string>()
+/** Scan delivery-receipt System rows: wamid → latest status, plus the row names to hide. */
+function scanReceipts(messages: MetaInteraction[]): { byWamid: Map<string, string>; receiptRows: Set<string> } {
+  const byWamid = new Map<string, string>()
+  const receiptRows = new Set<string>()
   for (const m of messages) {
     if (m.direction !== 'System') continue
     if (!m.payload_json) continue
@@ -146,13 +147,14 @@ function receiptMap(messages: MetaInteraction[]): Map<string, string> {
       const parsed = JSON.parse(m.payload_json)
       const item = parsed?.item
       if (item && typeof item === 'object' && typeof item.id === 'string' && typeof item.status === 'string') {
-        map.set(item.id, String(item.status).toLowerCase())
+        byWamid.set(item.id, String(item.status).toLowerCase())
+        receiptRows.add(m.name)
       }
     } catch {
       /* non-JSON payload — ignore */
     }
   }
-  return map
+  return { byWamid, receiptRows }
 }
 
 function tickKindOf(m: MetaInteraction, receipts: Map<string, string>): TickKind {
@@ -222,7 +224,10 @@ export function ChatInbox(props: ChatInboxProps) {
     if (el) el.scrollTop = el.scrollHeight
   }, [messages.length, typing, selected?.conversationId])
 
-  const receipts = useMemo(() => receiptMap(messages), [messages])
+  const receipts = useMemo(() => scanReceipts(messages), [messages])
+  // Delivery-receipt rows are bookkeeping — the bubble ticks convey them
+  // WhatsApp-desktop style, so they stay out of the visible transcript.
+  const visibleMessages = useMemo(() => messages.filter((m) => !receipts.receiptRows.has(m.name)), [messages, receipts])
 
   const cannedFiltered = useMemo(() => {
     if (!canned) return []
@@ -391,9 +396,9 @@ export function ChatInbox(props: ChatInboxProps) {
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-[#efeae2] px-3 py-3 sm:px-4">
           {selected ? (
             <>
-              {messages.map((m, index) => {
+              {visibleMessages.map((m, index) => {
                 const day = dayLabel(m.received_at)
-                const prevDay = index > 0 ? dayLabel(messages[index - 1].received_at) : null
+                const prevDay = index > 0 ? dayLabel(visibleMessages[index - 1].received_at) : null
                 return (
                   <div key={m.name}>
                     {day !== prevDay ? (
@@ -411,7 +416,7 @@ export function ChatInbox(props: ChatInboxProps) {
                           <p className="whitespace-pre-wrap break-words">{m.message_text || (m.content_type ? `Attachment: ${m.content_type}` : '(no text)')}</p>
                           <p className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-slate-500">
                             <span>{timeOf(m.received_at)}</span>
-                            <Ticks kind={tickKindOf(m, receipts)} />
+                            <Ticks kind={tickKindOf(m, receipts.byWamid)} />
                           </p>
                         </div>
                       </div>
