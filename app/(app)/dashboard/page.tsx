@@ -17,6 +17,7 @@ import {
   Workflow,
   Zap,
 } from 'lucide-react'
+import { DocsFab } from '@/components/docs-fab'
 import { SectionCard } from '@/components/section-card'
 import { StatCard } from '@/components/stat-card'
 import { Badge } from '@/components/ui/badge'
@@ -213,6 +214,8 @@ export default async function DashboardPage() {
           elevated={elevated}
         />
       )}
+
+      <DocsFab />
     </div>
   )
 }
