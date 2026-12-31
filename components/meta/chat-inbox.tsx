@@ -249,15 +249,34 @@ export function ChatInbox(props: ChatInboxProps) {
 
   const activeBuckets = BUCKET_ORDER.filter((key) => (bucketCounts.get(key) ?? 0) > 0)
 
+  // Server-side message search: the loaded thread list is capped (page_size 25),
+  // so a non-empty query fetches matching conversations from the ERP instead of
+  // only filtering what happens to be on screen. Debounced; null = no query.
+  const [serverMatches, setServerMatches] = useState<MetaConversationThread[] | null>(null)
+  useEffect(() => {
+    const term = query.trim()
+    const timer = setTimeout(() => {
+      if (!term) {
+        setServerMatches(null)
+        return
+      }
+      void metaApi.threads({ search: term, page_size: 100 }).then((r) => setServerMatches(r?.data ?? [])).catch(() => setServerMatches([]))
+    }, term ? 350 : 0)
+    return () => clearTimeout(timer)
+  }, [query])
+
   const visibleThreads = useMemo(() => {
     const term = query.trim().toLowerCase()
-    return threads.filter((t) => {
+    const base = term && serverMatches ? serverMatches : threads
+    return base.filter((t) => {
       if (filter !== 'all' && bucketKeyOf(t, channels) !== filter) return false
-      if (!term) return true
+      // Server search already matched on full message text; only client-filter
+      // the locally loaded list while the debounced request is in flight.
+      if (!term || serverMatches) return true
       const hay = `${t.senderName ?? ''} ${t.senderContact ?? ''} ${t.lastMessage ?? ''} ${t.conversationId}`.toLowerCase()
       return hay.includes(term)
     })
-  }, [threads, filter, query, channels])
+  }, [threads, serverMatches, filter, query, channels])
 
   return (
     <div className="flex h-[calc(100svh-15rem)] min-h-[420px] overflow-hidden rounded-xl border border-slate-200/70 bg-white shadow-sm lg:h-full">
@@ -277,7 +296,7 @@ export function ChatInbox(props: ChatInboxProps) {
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <Input className="h-9 rounded-full border-none bg-slate-100 pl-8 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search chats" />
+            <Input className="h-9 rounded-full border-none bg-slate-100 pl-8 text-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search chats and messages" aria-label="Search chats and messages" />
           </div>
           {activeBuckets.length > 1 ? (
             <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Filter chats by channel">
