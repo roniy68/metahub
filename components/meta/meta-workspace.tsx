@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition, type ComponentType, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, CloudDownload, ExternalLink, Globe, Link2, Megaphone, MessageSquare, Newspaper, RefreshCw, Send, ShoppingBag, UserPlus, Users, Webhook, XCircle, Zap, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, CloudDownload, ExternalLink, Globe, Link2, Megaphone, MessageSquare, MessageSquareText, Newspaper, RefreshCw, Send, ShoppingBag, UserPlus, Users, Webhook, XCircle, Zap, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,6 +17,7 @@ import { ActivationPanel, useActivation } from '@/components/meta/activation-con
 import { CatalogManager } from '@/components/meta/catalog-manager'
 import { CannedRepliesPanel } from '@/components/meta/canned-replies-panel'
 import { ChatInbox } from '@/components/meta/chat-inbox'
+import { CommentsClient } from '@/components/meta/comments-client'
 import { DevConsoleGuide } from '@/components/meta/dev-console-guide'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { FeedTab } from '@/components/meta/feed-tab'
@@ -31,7 +32,7 @@ import { useCompanyContext } from '@/hooks/use-company-context'
 import { useMetaRealtime } from '@/hooks/use-meta-realtime'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, MetaVerifyCheck, MetaVerifyReport, SessionUser } from '@/lib/types'
 
-type Tab = 'overview' | 'inbox' | 'canned' | 'feed' | 'instagram' | 'subs' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
+type Tab = 'overview' | 'inbox' | 'canned' | 'feed' | 'comments' | 'instagram' | 'subs' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
 type PublishForm = { message: string; link: string; image_url: string; caption: string; reason: string; confirm: boolean }
 type ProductForm = { retailer_id: string; name: string; price: string; currency: string; availability: string; image_url: string; url: string; reason: string; confirm: boolean }
 type ProfileForm = { profileName: string; appId: string; loginConfigurationId: string; embeddedConfigId: string; graphApiVersion: string; appSecret: string; notes: string }
@@ -44,6 +45,7 @@ const TABS: Array<{ id: Tab; label: string; icon: ComponentType<{ className?: st
   { id: 'inbox', label: 'Inbox', icon: MessageSquare },
   { id: 'canned', label: 'Replies', icon: Zap },
   { id: 'feed', label: 'Feed', icon: Newspaper },
+  { id: 'comments', label: 'Comments', icon: MessageSquareText },
   { id: 'instagram', label: 'Instagram', icon: InstagramGlyph, content: true },
   { id: 'subs', label: 'Followers', icon: Users },
   { id: 'leads', label: 'Lead Ads', icon: Globe },
@@ -320,6 +322,8 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
       {tab === 'canned' ? <CannedRepliesPanel company={company} canManage={isManager} /> : null}
 
       {tab === 'feed' ? <FeedTab company={company} channels={channels} canSync={isManager} /> : null}
+
+      {tab === 'comments' ? <CommentsClient company={company} channels={channels} canManage={isManager} /> : null}
 
       {tab === 'instagram' ? <InstagramTab company={company} channels={channels} canSync={isManager} /> : null}
 
