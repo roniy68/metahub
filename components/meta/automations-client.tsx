@@ -1,20 +1,29 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Plus, Radio, RefreshCw, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, Plus, Radio, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useToaster } from '@/components/ui/toaster'
 import { getApiErrorMessage } from '@/lib/api/client'
 import { metaApi } from '@/lib/meta/client'
-import type { MetaAutomationRule, MetaAutomationStep } from '@/lib/types'
+import type { MetaAutomationRule, MetaAutomationStep, MetaChannel } from '@/lib/types'
 
 type Trigger = 'Message Received' | 'Lead Received' | 'Comment Received'
+const TRIGGERS: Trigger[] = ['Message Received', 'Lead Received', 'Comment Received']
 type Draft = { id?: string; name: string; trigger: Trigger; channel: string; channelType: string; keyword: string; replyText: string; templateName: string; languageCode: string; tag: string; enabled: boolean; steps: MetaAutomationStep[] }
 
 const emptyStep = (): MetaAutomationStep => ({ delay_seconds: 0 })
 const empty: Draft = { name: '', trigger: 'Message Received', channel: '', channelType: '', keyword: '', replyText: '', templateName: '', languageCode: '', tag: '', enabled: true, steps: [] }
+
+function channelLabel(ch?: MetaChannel): string {
+  if (!ch) return ''
+  return [ch.name || ch.externalId, ch.type, ch.company].filter(Boolean).join(' · ')
+}
 
 function stepsOf(rule: MetaAutomationRule): MetaAutomationStep[] {
   const steps = rule.steps
@@ -34,37 +43,68 @@ function summarizeStep(step: MetaAutomationStep): string {
 }
 
 export function AutomationsClient() {
+  const toaster = useToaster()
   const [draft, setDraft] = useState<Draft>(empty)
-  const [status, setStatus] = useState('')
   const [items, setItems] = useState<MetaAutomationRule[]>([])
-  const [loading, setLoading] = useState(false)
+  const [channels, setChannels] = useState<MetaChannel[]>([])
   const [templateNames, setTemplateNames] = useState<string[]>([])
+  const [search, setSearch] = useState('')
+  const [listLoading, setListLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
+  // Channels for the picker.
   useEffect(() => {
     let active = true
-    metaApi.status().then((res) => {
-      const waba = (res.channels ?? []).find((c) => c.type === 'WhatsApp Business Account')
-      if (!waba || !active) return
-      return metaApi.assetObjects({ channel: waba.id, object_type: 'message_templates', limit: 100 }).then((tplRes) => {
+    metaApi.status().then((res) => { if (active) setChannels(res.channels ?? []) }).catch(() => undefined)
+    return () => { active = false }
+  }, [])
+
+  const load = useCallback(async () => {
+    try {
+      const res = await metaApi.automations({ page: 1, page_size: 50 })
+      setItems(res.data ?? [])
+      setError('')
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    } finally {
+      setListLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void load() }, 0)
+    return () => clearTimeout(timer)
+  }, [load])
+
+  // Template names follow the selected channel when it is a WhatsApp account.
+  // The reset happens in selectChannel (an event handler); the effect only
+  // fetches asynchronously, avoiding a synchronous setState in the effect body.
+  useEffect(() => {
+    const ch = channels.find((c) => c.id === draft.channel)
+    if (!ch || ch.type !== 'WhatsApp Business Account') return
+    let active = true
+    metaApi.assetObjects({ channel: ch.id, object_type: 'message_templates', limit: 100 })
+      .then((res) => {
         if (!active) return
-        const names = ((tplRes.data ?? []) as Array<Record<string, string>>).map((t) => t.name).filter((n): n is string => Boolean(n))
-        if (names.length) setTemplateNames(names)
-      }).catch(() => undefined)
-    }).catch(() => undefined)
+        const names = ((res.data ?? []) as Array<Record<string, string>>).map((t) => t.name).filter((n): n is string => Boolean(n))
+        setTemplateNames(names)
+      })
+      .catch(() => undefined)
     return () => { active = false }
-  }, [])
+  }, [channels, draft.channel])
 
-  const load = useCallback(async (showLoading = true) => {
-    if (showLoading) setLoading(true)
-    try { const res = await metaApi.automations({ page: 1, page_size: 50 }); setItems(res.data ?? []) }
-    catch (err) { setStatus(getApiErrorMessage(err)) }
-    finally { if (showLoading) setLoading(false) }
-  }, [])
-  useEffect(() => {
-    let active = true
-    metaApi.automations({ page: 1, page_size: 50 }).then((res) => { if (active) setItems(res.data ?? []) }).catch((err) => { if (active) setStatus(getApiErrorMessage(err)) })
-    return () => { active = false }
-  }, [])
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    if (!term) return items
+    return items.filter((item) => [item.name, item.keyword, item.tag].some((field) => (field || '').toLowerCase().includes(term)))
+  }, [items, search])
+
+  function selectChannel(channelId: string) {
+    setTemplateNames([])
+    const ch = channels.find((c) => c.id === channelId)
+    setDraft((prev) => ({ ...prev, channel: channelId, channelType: ch?.type ?? '', templateName: '' }))
+  }
 
   function updateStep(index: number, patch: Partial<MetaAutomationStep>) {
     setDraft((prev) => ({ ...prev, steps: prev.steps.map((step, i) => (i === index ? { ...step, ...patch } : step)) }))
@@ -115,11 +155,17 @@ export function AutomationsClient() {
   }
 
   async function save() {
+    setBusy(true)
     try {
       await metaApi.saveAutomation(buildPayload())
-      setStatus('Automation rule saved. Step 1 sends immediately on a matching inbound event; later steps wait their delay after the previous one.')
-      setDraft(empty); await load()
-    } catch (err) { setStatus(getApiErrorMessage(err)) }
+      toaster.push({ id: 'automation-save', title: 'Automation saved', body: draft.id ? 'Rule updated — step 1 sends immediately on a matching inbound event.' : 'Rule created — step 1 sends immediately on a matching inbound event.', tone: 'success', durationMs: 6_000 })
+      setDraft(empty)
+      await load()
+    } catch (err) {
+      toaster.push({ id: 'automation-save', title: 'Save failed', body: getApiErrorMessage(err), tone: 'error', durationMs: 8_000 })
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -132,13 +178,30 @@ export function AutomationsClient() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <Input placeholder="Rule name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          <select className="h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" value={draft.trigger} onChange={(e) => setDraft({ ...draft, trigger: e.target.value as Trigger })}>
-            <option>Message Received</option><option>Lead Received</option><option>Comment Received</option>
-          </select>
-          <Input placeholder="Channel ID (CW Meta Channel) — required for external replies" value={draft.channel} onChange={(e) => setDraft({ ...draft, channel: e.target.value })} />
-          <Input placeholder="Channel type (optional)" value={draft.channelType} onChange={(e) => setDraft({ ...draft, channelType: e.target.value })} />
-          <Input placeholder="Keyword contains (optional)" value={draft.keyword} onChange={(e) => setDraft({ ...draft, keyword: e.target.value })} />
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-name">Rule name</Label>
+            <Input id="auto-name" placeholder="e.g. WhatsApp keyword → booking link" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="auto-trigger">Trigger</Label>
+              <select id="auto-trigger" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs" value={draft.trigger} onChange={(e) => setDraft({ ...draft, trigger: e.target.value as Trigger })}>
+                {TRIGGERS.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="auto-channel">Channel</Label>
+              <select id="auto-channel" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs" value={draft.channel} onChange={(e) => selectChannel(e.target.value)}>
+                <option value="">All channels</option>
+                {channels.map((ch) => <option key={ch.id} value={ch.id}>{channelLabel(ch)}</option>)}
+              </select>
+              {channels.length ? null : <p className="text-xs text-slate-500">No Meta channels connected for this company yet.</p>}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-keyword">Keyword contains (optional)</Label>
+            <Input id="auto-keyword" placeholder="Case-insensitive substring match on inbound text" value={draft.keyword} onChange={(e) => setDraft({ ...draft, keyword: e.target.value })} />
+          </div>
 
           <div className="space-y-2 rounded-lg border border-slate-200 p-3">
             <div className="flex items-center justify-between gap-2">
@@ -176,30 +239,89 @@ export function AutomationsClient() {
             ))}
           </div>
 
-          <Input placeholder="Reply text (optional)" value={draft.replyText} onChange={(e) => setDraft({ ...draft, replyText: e.target.value })} />
-          <Input placeholder="Template name (optional)" list="meta-template-names" value={draft.templateName} onChange={(e) => setDraft({ ...draft, templateName: e.target.value })} />
-          <Input placeholder="Language code (optional, e.g. en_US)" value={draft.languageCode} onChange={(e) => setDraft({ ...draft, languageCode: e.target.value })} />
+          {!draft.steps.length ? (
+            <div className="space-y-3 rounded-lg border border-dashed border-slate-200 p-3">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Single-step reply (becomes step 1)</p>
+              <div className="space-y-1.5">
+                <Label htmlFor="auto-reply">Reply text (optional)</Label>
+                <Input id="auto-reply" value={draft.replyText} onChange={(e) => setDraft({ ...draft, replyText: e.target.value })} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="auto-template">Template name (optional)</Label>
+                  <Input id="auto-template" list="meta-template-names" value={draft.templateName} onChange={(e) => setDraft({ ...draft, templateName: e.target.value })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="auto-lang">Language code (optional)</Label>
+                  <Input id="auto-lang" placeholder="en_US" value={draft.languageCode} onChange={(e) => setDraft({ ...draft, languageCode: e.target.value })} />
+                </div>
+              </div>
+            </div>
+          ) : null}
           <datalist id="meta-template-names">{templateNames.map((name) => <option key={name} value={name} />)}</datalist>
-          <Input placeholder="Tag to apply (optional)" value={draft.tag} onChange={(e) => setDraft({ ...draft, tag: e.target.value })} />
-          <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />Enabled</label>
-          <div className="flex gap-2"><Button onClick={() => void save()} disabled={!draft.name.trim()}><Radio className="size-4" />Save rule</Button><Button variant="outline" onClick={() => setDraft(empty)}>New</Button></div>
-          {status ? <p className="text-xs text-slate-500">{status}</p> : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="auto-tag">Tag to apply (optional)</Label>
+            <Input id="auto-tag" placeholder="Tags applied conversations on trigger" value={draft.tag} onChange={(e) => setDraft({ ...draft, tag: e.target.value })} />
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />
+            Rule enabled
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => void save()} disabled={!draft.name.trim() || busy}><Radio className="size-4" />{busy ? 'Saving…' : 'Save rule'}</Button>
+            <Button variant="outline" onClick={() => setDraft(empty)} disabled={busy}>New</Button>
+          </div>
         </CardContent>
       </Card>
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-3"><div><CardTitle>Rules</CardTitle><CardDescription>Configured automations for connected Meta channels. Click a rule to load its steps.</CardDescription></div><Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}><RefreshCw className="size-4" />Refresh</Button></CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle>Rules</CardTitle>
+            <CardDescription>{filtered.length} of {items.length} rules. Click a rule to load its steps.</CardDescription>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void load()} disabled={listLoading}>
+            <RefreshCw className={`size-4 ${listLoading ? 'animate-spin' : ''}`} />Refresh
+          </Button>
+        </CardHeader>
         <CardContent className="space-y-3">
-          {!items.length ? <p className="text-sm text-slate-500">No rules yet.</p> : items.map((item) => (
-            <button key={item.id} className="w-full rounded-lg border border-slate-200 p-3 text-left hover:bg-slate-50" onClick={() => setDraft({ id: item.id, name: item.name, trigger: (item.trigger as Trigger) || 'Message Received', channel: item.channel || '', channelType: item.channelType || '', keyword: item.keyword || '', replyText: item.replyText || '', templateName: item.templateName || '', languageCode: item.languageCode || '', tag: item.tag || '', enabled: item.enabled !== false, steps: stepsOf(item) })}>
-              <div className="flex items-center justify-between gap-2"><p className="font-medium text-slate-900">{item.name}</p><div className="flex gap-2"><Badge variant="outline">{item.trigger}</Badge><Badge variant={item.enabled === false ? 'secondary' : 'default'}>{item.enabled === false ? 'Disabled' : 'Enabled'}</Badge></div></div>
-              <p className="mt-1 text-xs text-slate-500">{[item.keyword && `keyword: ${item.keyword}`, item.tag && `tag: ${item.tag}`].filter(Boolean).join(' · ') || 'No internal actions configured'}</p>
-              {(item.steps ?? []).length ? (
-                <p className="mt-1 text-xs text-slate-400">{(item.steps ?? []).map(summarizeStep).join(' → ')}</p>
-              ) : (
-                <p className="mt-1 text-xs text-slate-400">{[item.replyText && 'reply', item.templateName && `template: ${item.templateName}`].filter(Boolean).join(' · ') || 'No reply steps'}</p>
-              )}
-            </button>
-          ))}
+          <div className="relative">
+            <Search className="absolute left-2.5 top-2.5 size-4 text-slate-400" />
+            <Input placeholder="Search rules" className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          {error ? <p className="text-xs text-rose-600">{error}</p> : null}
+          {listLoading ? (
+            <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}</div>
+          ) : !filtered.length ? (
+            <p className="text-sm text-slate-500">{items.length ? 'No rules match the search.' : 'No rules yet — create one on the left.'}</p>
+          ) : (
+            <div className="space-y-2">
+              {filtered.map((item) => {
+                const active = draft.id === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`w-full rounded-lg border p-3 text-left transition hover:bg-slate-50 ${active ? 'border-indigo-400 ring-1 ring-indigo-200' : 'border-slate-200'}`}
+                    onClick={() => setDraft({ id: item.id, name: item.name, trigger: (item.trigger as Trigger) || 'Message Received', channel: item.channel || '', channelType: item.channelType || '', keyword: item.keyword || '', replyText: item.replyText || '', templateName: item.templateName || '', languageCode: item.languageCode || '', tag: item.tag || '', enabled: item.enabled !== false, steps: stepsOf(item) })}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="min-w-0 truncate font-medium text-slate-900">{item.name}</p>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline">{item.trigger}</Badge>
+                        <Badge variant={item.enabled === false ? 'secondary' : 'default'}>{item.enabled === false ? 'Disabled' : 'Enabled'}</Badge>
+                      </div>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">{[item.keyword && `keyword: ${item.keyword}`, item.tag && `tag: ${item.tag}`].filter(Boolean).join(' · ') || 'No internal actions configured'}</p>
+                    {(item.steps ?? []).length ? (
+                      <p className="mt-1 text-xs text-slate-400">{(item.steps ?? []).map(summarizeStep).join(' → ')}</p>
+                    ) : (
+                      <p className="mt-1 text-xs text-slate-400">{[item.replyText && 'reply', item.templateName && `template: ${item.templateName}`].filter(Boolean).join(' · ') || 'No reply steps'}</p>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
