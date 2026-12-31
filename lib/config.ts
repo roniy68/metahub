@@ -79,6 +79,7 @@ export const ERP_METHODS = {
   metaConversationThreads: '/api/method/workshop.api.crm_meta.conversation_threads',
   metaCompanyUsers: '/api/method/workshop.api.crm_meta.company_users',
   metaAssignConversation: '/api/method/workshop.api.crm_meta.assign_conversation',
+  metaPinConversation: '/api/method/workshop.api.crm_meta.pin_conversation',
   metaSendMessage: '/api/method/workshop.api.crm_meta.send_message',
   metaWhatsAppOnboarding: '/api/method/workshop.api.crm_meta.whatsapp_onboarding',
   metaEmbeddedConfig: '/api/method/workshop.api.meta_onboarding.get_embedded_config',

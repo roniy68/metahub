@@ -100,6 +100,7 @@ export const metaApi = {
   threads: (params: Query) => get<{ data?: MetaConversationThread[] }>('/api/meta/threads', params),
   companyUsers: (params: Query) => get<{ data?: MetaCompanyUser[] }>('/api/meta/users', params),
   assignConversation: (data: Body) => post<unknown>('/api/meta/conversations/assign', data),
+  pinConversation: (data: Body) => post<{ conversationId: string; pinned: number }>('/api/meta/conversations/pin', data),
   sendMessage: (data: Body) => post<unknown>('/api/meta/messages/send', data),
   sendTemplate: (data: Body) => post<unknown>('/api/meta/messages/template', data),
   replyComment: (data: Body) => post<unknown>('/api/meta/comments/reply', data),

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
-import { AlertCircle, Check, CheckCheck, ChevronLeft, CloudDownload, MessageCircle, MessageSquare, MessagesSquare, Search, Send, Zap } from 'lucide-react'
+import { AlertCircle, Check, CheckCheck, ChevronLeft, CloudDownload, MessageCircle, MessageSquare, MessagesSquare, Pin, Search, Send, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { metaApi } from '@/lib/meta/client'
@@ -45,6 +45,8 @@ export type ChatInboxProps = {
   onSend: () => void
   onTemplate: () => void
   onAssign: (thread: MetaConversationThread, assignedTo: string) => void
+  /** Optional: pin/unpin a conversation (server-persisted, sorts pinned chats to the top). */
+  onPin?: (thread: MetaConversationThread) => void
   /** Manager-only history backfill button, rendered in the list pane header. */
   onSyncChats?: () => void
 }
@@ -178,7 +180,7 @@ function TypingBubble() {
 }
 
 export function ChatInbox(props: ChatInboxProps) {
-  const { threads, selected, messages, channels, busy, pulseAt, onSelect, onClearSelection, onSend, onTemplate, onAssign, onSyncChats } = props
+  const { threads, selected, messages, channels, busy, pulseAt, onSelect, onClearSelection, onSend, onTemplate, onAssign, onPin, onSyncChats } = props
   const { messageText, setMessageText, templateName, setTemplateName } = props
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
@@ -315,6 +317,18 @@ export function ChatInbox(props: ChatInboxProps) {
                       <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">{t.messageCount}</span>
                     </span>
                   </span>
+                  {onPin ? (
+                    <span
+                      role="button"
+                      tabIndex={-1}
+                      aria-label={t.pinned ? 'Unpin conversation' : 'Pin conversation'}
+                      title={t.pinned ? 'Unpin' : 'Pin to top'}
+                      onClick={(e) => { e.stopPropagation(); onPin(t) }}
+                      className={`shrink-0 rounded-full p-1 transition ${t.pinned ? 'text-indigo-500 hover:bg-indigo-100' : 'text-slate-300 hover:bg-slate-100 hover:text-slate-500'}`}
+                    >
+                      <Pin className={`size-3.5 ${t.pinned ? 'fill-indigo-200' : ''}`} />
+                    </span>
+                  ) : null}
                 </button>
               )
             })
