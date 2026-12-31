@@ -1,10 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CreditCard, Gauge, RefreshCw, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, CreditCard, Gauge, KeyRound, RefreshCw, ShieldAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { SectionCard } from '@/components/section-card'
+import { useToaster } from '@/components/ui/toaster'
 import { getApiErrorMessage } from '@/lib/api/client'
 import { metaApi } from '@/lib/meta/client'
 import type { MetaBillingStatus } from '@/lib/types'
@@ -70,14 +73,25 @@ function UsageRow({ label, used, limit }: { label: string; used?: number | null;
 }
 
 /**
- * P-F billing surface: current plan, usage vs limits, Stripe checkout/portal actions.
- * Stripe keys stay in Frappe site config — this component never sees a secret.
+ * P-F billing surface: current plan, usage vs limits, Stripe checkout/portal actions,
+ * and the write-only Stripe credential entry panel. Secrets typed here are sent once
+ * to the ERP (encrypted at rest) and never returned — the panel shows readiness flags only.
  */
 export function BillingClient() {
   const [status, setStatus] = useState<MetaBillingStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const toaster = useToaster()
+
+  // Stripe credential entry. Secrets stay uncontrolled-in-state but are write-only:
+  // blank means "keep whatever the ERP already has".
+  const [mode, setMode] = useState('')
+  const [secretKey, setSecretKey] = useState('')
+  const [webhookSecret, setWebhookSecret] = useState('')
+  const [publishableKey, setPublishableKey] = useState('')
+  const [plansText, setPlansText] = useState('')
+  const [settingsSaving, setSettingsSaving] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -139,6 +153,49 @@ export function BillingClient() {
     }
   }
 
+  async function saveSettings() {
+    setSettingsSaving(true)
+    setError('')
+    try {
+      const payload: Record<string, unknown> = {}
+      const modeValue = mode || (status?.stripe_mode ?? '').trim() || 'test'
+      payload.stripeMode = modeValue === 'live' ? 'live' : 'test'
+      if (secretKey.trim()) payload.stripeSecretKey = secretKey.trim()
+      if (webhookSecret.trim()) payload.stripeWebhookSecret = webhookSecret.trim()
+      if (publishableKey.trim()) payload.stripePublishableKey = publishableKey.trim()
+      const plansRaw = plansText.trim()
+      if (plansRaw) {
+        try {
+          const parsed: unknown = JSON.parse(plansRaw)
+          if (!Array.isArray(parsed)) throw new Error('not an array')
+          payload.plans = parsed
+        } catch {
+          toaster.push({ id: 'billing-plans', title: 'Plans JSON is invalid', body: 'Plans must be a JSON array of objects, or leave it blank.', tone: 'error' })
+          setSettingsSaving(false)
+          return
+        }
+      }
+      const result = await metaApi.billingSaveSettings(payload)
+      setSecretKey('')
+      setWebhookSecret('')
+      setPublishableKey('')
+      setPlansText('')
+      setMode('')
+      toaster.push({
+        id: 'billing-settings',
+        title: 'Stripe billing settings saved',
+        body: asBool(result?.stripe_configured) ? 'Stripe is configured and ready for checkout.' : 'Saved — add a secret key to enable checkout.',
+        tone: 'success',
+      })
+      await load()
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+      toaster.push({ id: 'billing-settings', title: 'Could not save Stripe settings', body: getApiErrorMessage(err), tone: 'error' })
+    } finally {
+      setSettingsSaving(false)
+    }
+  }
+
   return (
     <div className="space-y-4">
       {error ? (
@@ -154,7 +211,7 @@ export function BillingClient() {
           <div>
             <p className="font-semibold">Stripe is not configured for this site.</p>
             <p className="mt-0.5 text-amber-700">
-              Subscription checkout and the customer portal stay disabled until Stripe keys are set in Frappe site config.
+              Subscription checkout and the customer portal stay disabled until Stripe keys are saved in the billing settings below.
             </p>
           </div>
         </div>
@@ -226,6 +283,55 @@ export function BillingClient() {
           {!usage ? <p className="pt-2 text-xs text-slate-500">Usage metering has not reported for this company yet.</p> : null}
         </SectionCard>
       </div>
+
+      <SectionCard title="Stripe credentials" description="Site-wide keys stored encrypted in Frappe. Secrets are write-only: leave a field blank to keep the current value." icon={KeyRound}>
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="billing-mode">Mode</Label>
+              <select
+                id="billing-mode"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs"
+                value={mode || (status?.stripe_mode ?? '').trim() || 'test'}
+                onChange={(e) => setMode(e.target.value === 'live' ? 'live' : 'test')}
+              >
+                <option value="test">Test</option>
+                <option value="live">Live</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="billing-publishable">Publishable key</Label>
+              <Input id="billing-publishable" type="password" placeholder={asBool(status?.stripe_configured) ? 'Leave blank to keep the current value' : 'pk_test_… or pk_live_…'} value={publishableKey} onChange={(e) => setPublishableKey(e.target.value)} autoComplete="off" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="billing-secret">Secret key</Label>
+            <Input id="billing-secret" type="password" placeholder={asBool(status?.stripe_configured) ? 'Leave blank to keep the current value' : 'sk_test_… or sk_live_…'} value={secretKey} onChange={(e) => setSecretKey(e.target.value)} autoComplete="off" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="billing-webhook">Webhook signing secret</Label>
+            <Input id="billing-webhook" type="password" placeholder={asBool(status?.webhook_configured) ? 'Leave blank to keep the current value' : 'whsec_…'} value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} autoComplete="off" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="billing-plans">Plans (JSON array, optional)</Label>
+            <textarea
+              id="billing-plans"
+              className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs shadow-xs"
+              placeholder={'[{"id": "price_…", "name": "Pro", "price_monthly": 19, "currency": "USD", "interval": "month"}]'}
+              value={plansText}
+              onChange={(e) => setPlansText(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+            <Button size="sm" className="bg-slate-950 text-white hover:bg-slate-800" onClick={() => void saveSettings()} disabled={settingsSaving}>
+              {settingsSaving ? 'Saving…' : 'Save Stripe settings'}
+            </Button>
+            <p className="text-xs text-slate-500">
+              {asBool(status?.stripe_configured) ? 'Secret key is stored on the server.' : 'No secret key stored yet — checkout stays disabled until one is saved.'}
+            </p>
+          </div>
+        </div>
+      </SectionCard>
     </div>
   )
 }

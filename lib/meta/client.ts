@@ -18,6 +18,7 @@ import type {
   MetaAISettings,
   MetaAITestResult,
   MetaAutomationRule,
+  MetaBillingSaveResult,
   MetaBillingStatus,
   MetaBroadcast,
   MetaCannedReply,
@@ -177,6 +178,7 @@ export const metaApi = {
   billingStatus: (company?: string) => get<MetaBillingStatus>('/api/meta/billing', { company }),
   billingCheckout: (data: Body) => post<{ url?: string }>('/api/meta/billing/checkout', data),
   billingPortal: (data: Body) => post<{ url?: string }>('/api/meta/billing/portal', data),
+  billingSaveSettings: (data: Body) => post<MetaBillingSaveResult>('/api/meta/billing/settings', data),
 
   goliveStatus: () => get<GoliveStatus>('/api/meta/golive'),
   goliveVerify: () => post<GoliveVerifyResult>('/api/meta/golive/verify', {}),

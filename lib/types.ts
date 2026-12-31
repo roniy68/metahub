@@ -535,12 +535,24 @@ export type MetaBillingLimits = {
 export type MetaBillingStatus = {
   /** Backend may send 0/1 or boolean. */
   stripe_configured?: boolean | number | null
+  /** Stripe environment the secret key belongs to: test | live. */
+  stripe_mode?: string | null
+  /** Backend may send 0/1 or boolean. */
+  webhook_configured?: boolean | number | null
   plan?: MetaBillingPlan | null
   usage?: MetaBillingUsage | null
   limits?: MetaBillingLimits | null
   /** Present only when Stripe is configured. */
   checkout_url?: string | null
   portal_url?: string | null
+}
+
+/** Write-only credential save result: readiness flags, never secrets. */
+export type MetaBillingSaveResult = {
+  stripe_configured?: boolean | number | null
+  stripe_mode?: string | null
+  webhook_configured?: boolean | number | null
+  plans_configured?: boolean | number | null
 }
 
 /**

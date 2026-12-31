@@ -125,6 +125,7 @@ export const ERP_METHODS = {
   metaBillingStatus: '/api/method/workshop.api.meta_billing.get_status',
   metaBillingCheckout: '/api/method/workshop.api.meta_billing.create_checkout',
   metaBillingPortal: '/api/method/workshop.api.meta_billing.open_portal',
+  metaBillingSaveSettings: '/api/method/workshop.api.meta_billing.save_settings',
   metaGoliveStatus: '/api/method/workshop.api.meta_golive.get_golive_status',
   metaGoliveVerify: '/api/method/workshop.api.meta_golive.verify_app_credentials',
   metaGoliveWebhookRegister: '/api/method/workshop.api.meta_golive.register_app_webhook',
