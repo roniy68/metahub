@@ -40,7 +40,7 @@ export function LeadsClient({ currentUserId }: { currentUserId?: string }) {
   const [analytics, setAnalytics] = useState<MetaLeadAnalytics | null>(null)
   const [search, setSearch] = useState('')
   const [onlyMine, setOnlyMine] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   /** Optimistic stage overrides keyed by lead event name. */
   const [overrides, setOverrides] = useState<Record<string, MetaLeadStage>>({})
@@ -206,7 +206,17 @@ export function LeadsClient({ currentUserId }: { currentUserId?: string }) {
               <CardDescription className="text-xs">{stage === 'Lost' ? 'Closed without conversion' : 'Tap a card to move it'}</CardDescription>
             </CardHeader>
             <CardContent className="max-h-[45vh] space-y-2 overflow-y-auto lg:max-h-[calc(100svh-24rem)]">
-              {!columns[stage].length ? <p className="text-xs text-slate-400">No leads</p> : null}
+              {loading && !columns[stage].length ? (
+                <div className="space-y-2" aria-hidden>
+                  {[0, 1, 2].map((item) => (
+                    <div key={item} className="rounded-lg border border-slate-200 bg-white p-2">
+                      <div className="h-3.5 w-2/3 animate-pulse rounded-md bg-muted" />
+                      <div className="mt-2 h-3 w-1/2 animate-pulse rounded-md bg-muted" />
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {!loading && !columns[stage].length ? <p className="text-xs text-slate-400">No leads</p> : null}
               {columns[stage].map((row) => (
                 <div key={row.name} className="rounded-lg border border-slate-200 bg-white p-2">
                   <button

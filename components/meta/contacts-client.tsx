@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { CallDialog } from '@/components/meta/call-dialog'
+import { ListRowsSkeleton } from '@/components/meta/page-skeletons'
 import { InstagramGlyph, MessengerGlyph } from '@/components/meta/channel-glyphs'
 import { getApiErrorMessage } from '@/lib/api/client'
 import { metaApi } from '@/lib/meta/client'
@@ -119,7 +120,7 @@ export function ContactsClient() {
   const [channels, setChannels] = useState<MetaChannel[]>([])
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'all' | BucketKey>('all')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [selectedId, setSelectedId] = useState('')
@@ -292,7 +293,9 @@ export function ContactsClient() {
           {error ? <p className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs text-rose-600">{error}</p> : null}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {visibleRows.length ? (
+          {loading && !visibleRows.length ? (
+            <ListRowsSkeleton rows={8} className="p-3" />
+          ) : visibleRows.length ? (
             visibleRows.map((row) => {
               const active = selectedId === row.id
               return (

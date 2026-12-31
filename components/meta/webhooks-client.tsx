@@ -44,7 +44,14 @@ export function WebhooksClient() {
                 <TableCell>{['Received', 'Failed', 'Retrying'].includes(row.status) ? <Button size="sm" variant="outline" onClick={() => void retry(row.id)}><RotateCcw className="size-3.5" />Retry</Button> : null}</TableCell>
               </TableRow>
             ))}
-            {!rows.length ? <TableRow><TableCell colSpan={6} className="text-slate-500">{loading ? 'Loading...' : 'No webhook events found.'}</TableCell></TableRow> : null}
+            {loading && !rows.length ? Array.from({ length: 6 }).map((_, index) => (
+              <TableRow key={`skeleton-${index}`} aria-hidden>
+                {Array.from({ length: 6 }).map((__, col) => (
+                  <TableCell key={col}><div className={`h-3.5 animate-pulse rounded-md bg-muted ${col === 0 ? 'w-24' : 'w-16'}`} /></TableCell>
+                ))}
+              </TableRow>
+            )) : null}
+            {!loading && !rows.length ? <TableRow><TableCell colSpan={6} className="text-slate-500">No webhook events found.</TableCell></TableRow> : null}
           </TableBody>
         </Table></div>
       </CardContent></Card>

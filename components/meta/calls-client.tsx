@@ -79,7 +79,7 @@ export function CallsClient() {
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   /** Name of the row whose detail expansion is open. */
   const [expanded, setExpanded] = useState('')
@@ -224,10 +224,21 @@ export function CallsClient() {
                   />
                 )
               })}
-              {!rows.length ? (
+              {loading && !rows.length ? (
+                Array.from({ length: 6 }).map((_, index) => (
+                  <TableRow key={index} aria-hidden>
+                    {Array.from({ length: 6 }).map((__, col) => (
+                      <TableCell key={col}>
+                        <div className={`h-3.5 animate-pulse rounded-md bg-muted ${col === 0 ? 'w-28' : 'w-20'}`} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              ) : null}
+              {!loading && !rows.length ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-slate-500">
-                    {loading ? 'Loading...' : 'No calls found.'}
+                    No calls found.
                   </TableCell>
                 </TableRow>
               ) : null}
