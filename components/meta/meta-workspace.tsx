@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition, type ComponentType, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, CloudDownload, ExternalLink, Globe, Link2, Megaphone, MessageSquare, Newspaper, RefreshCw, Send, ShoppingBag, UserPlus, Users, Webhook, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, CloudDownload, ExternalLink, Globe, Link2, Megaphone, MessageSquare, Newspaper, RefreshCw, Send, ShoppingBag, UserPlus, Users, Webhook, XCircle, Zap, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +15,7 @@ import { LiveDot } from '@/components/meta/live-dot'
 import { ConfigurationModeSelector, CredentialSectionStatus, FALLBACK_CONFIGURATION_MODES, ManualAssetPanel, SystemUserTokenPanel } from '@/components/meta/configuration-modes'
 import { ActivationPanel, useActivation } from '@/components/meta/activation-console'
 import { CatalogManager } from '@/components/meta/catalog-manager'
+import { CannedRepliesPanel } from '@/components/meta/canned-replies-panel'
 import { ChatInbox } from '@/components/meta/chat-inbox'
 import { DevConsoleGuide } from '@/components/meta/dev-console-guide'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
@@ -30,7 +31,7 @@ import { useCompanyContext } from '@/hooks/use-company-context'
 import { useMetaRealtime } from '@/hooks/use-meta-realtime'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, MetaVerifyCheck, MetaVerifyReport, SessionUser } from '@/lib/types'
 
-type Tab = 'overview' | 'inbox' | 'feed' | 'instagram' | 'subs' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
+type Tab = 'overview' | 'inbox' | 'canned' | 'feed' | 'instagram' | 'subs' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
 type PublishForm = { message: string; link: string; image_url: string; caption: string; reason: string; confirm: boolean }
 type ProductForm = { retailer_id: string; name: string; price: string; currency: string; availability: string; image_url: string; url: string; reason: string; confirm: boolean }
 type ProfileForm = { profileName: string; appId: string; loginConfigurationId: string; embeddedConfigId: string; graphApiVersion: string; appSecret: string; notes: string }
@@ -41,6 +42,7 @@ type AdUpdateForm = { object_id: string; object_type: string; status: string; da
 const TABS: Array<{ id: Tab; label: string; icon: ComponentType<{ className?: string }>; manager?: boolean; content?: boolean; analyst?: boolean }> = [
   { id: 'overview', label: 'Overview', icon: CheckCircle2, analyst: true },
   { id: 'inbox', label: 'Inbox', icon: MessageSquare },
+  { id: 'canned', label: 'Replies', icon: Zap },
   { id: 'feed', label: 'Feed', icon: Newspaper },
   { id: 'instagram', label: 'Instagram', icon: InstagramGlyph, content: true },
   { id: 'subs', label: 'Followers', icon: Users },
@@ -314,6 +316,8 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         await metaApi.sendTemplate({ channel: selectedThread.channel, recipient_id: selectedThread.conversationId, template_name: templateName, language_code: 'en_US', components: [] })
         setNotice('Template sent.'); await loadThread(selectedThread)
       })} /> : null}
+
+      {tab === 'canned' ? <CannedRepliesPanel company={company} canManage={isManager} /> : null}
 
       {tab === 'feed' ? <FeedTab company={company} channels={channels} canSync={isManager} /> : null}
 

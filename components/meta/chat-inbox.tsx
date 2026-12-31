@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
-import { AlertCircle, Check, CheckCheck, ChevronLeft, CloudDownload, MessageCircle, MessageSquare, MessagesSquare, Search, Send } from 'lucide-react'
+import { AlertCircle, Check, CheckCheck, ChevronLeft, CloudDownload, MessageCircle, MessageSquare, MessagesSquare, Search, Send, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { metaApi } from '@/lib/meta/client'
 import { InstagramGlyph, MessengerGlyph } from '@/components/meta/channel-glyphs'
-import type { MetaChannel, MetaCompanyUser, MetaConversationThread, MetaInteraction } from '@/lib/types'
+import type { MetaCannedReply, MetaChannel, MetaCompanyUser, MetaConversationThread, MetaInteraction } from '@/lib/types'
 
 /**
  * WhatsApp-desktop style inbox for the Meta workspace.
@@ -182,7 +183,26 @@ export function ChatInbox(props: ChatInboxProps) {
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [typing, setTyping] = useState(false)
+  // ManyChat-style saved replies: lazily loaded the first time the composer's
+  // bolt picker opens, then cached for the session.
+  const [cannedOpen, setCannedOpen] = useState(false)
+  const [canned, setCanned] = useState<MetaCannedReply[] | null>(null)
+  const [cannedQuery, setCannedQuery] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!cannedOpen || canned) return
+    const timer = setTimeout(() => {
+      void metaApi.cannedReplies({ page: 1, page_size: 100 }).then(setCanned).catch(() => setCanned([]))
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [cannedOpen, canned])
+
+  // A new conversation closes any open picker.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCannedOpen(false)
+  }, [selected?.conversationId])
 
   // Typing overlay: flash the WhatsApp-style dots bubble whenever a realtime
   // pulse moves the open conversation, then settle once messages reload.
@@ -201,6 +221,20 @@ export function ChatInbox(props: ChatInboxProps) {
   }, [messages.length, typing, selected?.conversationId])
 
   const receipts = useMemo(() => receiptMap(messages), [messages])
+
+  const cannedFiltered = useMemo(() => {
+    if (!canned) return []
+    const term = cannedQuery.trim().toLowerCase()
+    if (!term) return canned
+    return canned.filter((r) => `${r.title ?? ''} ${r.message ?? r.body ?? ''}`.toLowerCase().includes(term))
+  }, [canned, cannedQuery])
+
+  /** Insert a saved reply into the composer (append when text already exists). */
+  function insertCanned(reply: MetaCannedReply) {
+    const text = reply.message ?? reply.body ?? ''
+    setMessageText(messageText ? `${messageText}${messageText.endsWith(' ') ? '' : ' '}${text}` : text)
+    setCannedOpen(false)
+  }
 
   const bucketCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -368,9 +402,33 @@ export function ChatInbox(props: ChatInboxProps) {
           )}
         </div>
 
-        <footer className="shrink-0 border-t border-slate-200 bg-white p-2 sm:p-2.5">
+        <footer className="relative shrink-0 border-t border-slate-200 bg-white p-2 sm:p-2.5">
           {selected ? (
             <div className="space-y-1.5">
+              {cannedOpen ? (
+                <div className="absolute inset-x-2 bottom-full z-20 mb-1 rounded-xl border border-slate-200 bg-white p-2 shadow-lg sm:inset-x-2.5">
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <Input className="h-8 text-xs" value={cannedQuery} onChange={(e) => setCannedQuery(e.target.value)} placeholder="Search saved replies…" aria-label="Search saved replies" autoFocus />
+                    <span className="shrink-0 text-[11px] text-slate-400">{canned ? `${cannedFiltered.length} saved` : 'Loading…'}</span>
+                  </div>
+                  <ul className="max-h-56 space-y-0.5 overflow-y-auto">
+                    {cannedFiltered.map((reply) => (
+                      <li key={reply.id ?? reply.name}>
+                        <button type="button" onClick={() => insertCanned(reply)} className="flex w-full flex-col items-start gap-0.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-indigo-50">
+                          <span className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate text-xs font-semibold text-slate-900">{reply.title || reply.id || reply.name}</span>
+                            {reply.language ? <span className="shrink-0 text-[10px] text-slate-400">{reply.language}</span> : null}
+                          </span>
+                          <span className="line-clamp-2 text-xs text-slate-500">{reply.message ?? reply.body}</span>
+                        </button>
+                      </li>
+                    ))}
+                    {!cannedFiltered.length ? (
+                      <li className="px-2 py-3 text-center text-xs text-slate-400">{canned ? 'No saved replies match. Add them from the Replies tab.' : 'Loading saved replies…'}</li>
+                    ) : null}
+                  </ul>
+                </div>
+              ) : null}
               <div className="flex items-end gap-2">
                 <div className="flex min-w-0 flex-1 items-end rounded-2xl bg-slate-100 px-3 py-1.5">
                   <textarea
@@ -393,6 +451,9 @@ export function ChatInbox(props: ChatInboxProps) {
                     className="max-h-32 min-h-[24px] w-full flex-1 resize-none bg-transparent text-sm outline-none placeholder:text-slate-400"
                   />
                 </div>
+                <Button size="sm" variant="outline" onClick={() => setCannedOpen((open) => !open)} disabled={!selected || busy} aria-expanded={cannedOpen} aria-label="Canned replies" title="Canned replies" className={`size-9 shrink-0 rounded-full p-0 ${cannedOpen ? 'border-indigo-300 bg-indigo-50 text-indigo-600' : ''}`}>
+                  <Zap className="size-4" />
+                </Button>
                 <Button size="sm" onClick={onSend} disabled={!selected || !messageText.trim() || busy} className="size-9 shrink-0 rounded-full bg-emerald-500 p-0 hover:bg-emerald-600" aria-label="Send message">
                   <Send className="size-4" />
                 </Button>
