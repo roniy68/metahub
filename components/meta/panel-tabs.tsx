@@ -1,9 +1,9 @@
 'use client'
 
-import type { LucideIcon } from 'lucide-react'
+import type { ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 
-export type PanelTab = { id: string; label: string; icon?: LucideIcon }
+export type PanelTab = { id: string; label: string; icon?: ComponentType<{ className?: string }> }
 
 /**
  * Compact segmented tab bar for dense Meta surfaces. Horizontally scrollable on

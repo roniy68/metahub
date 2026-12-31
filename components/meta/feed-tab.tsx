@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { metaApi } from '@/lib/meta/client'
+import { InstagramGlyph } from '@/components/meta/channel-glyphs'
 import type { MetaChannel, MetaInteraction, MetaPageFollowers } from '@/lib/types'
 
 function channelLabel(channels: MetaChannel[], id?: string) {
@@ -93,7 +94,7 @@ function mediaSrc(attachment: PostMedia): string | null {
 }
 
 /** Human count for FB-style engagement labels: 1200 → "1.2K". */
-function count(value?: number) {
+function count(value?: number | null) {
   if (value === undefined || value === null) return null
   if (value < 1000) return String(value)
   if (value < 1_000_000) return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0).replace(/\.0$/, '')}K`
@@ -538,7 +539,30 @@ export function FeedTab({ company, channels, variant = 'feed', canSync = true }:
           })}
         </div>
       ) : (
-        <ul className="space-y-2">
+        <div className="space-y-4">
+          {followers?.pages?.length ? (
+            <section className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Audience</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-3 text-center">
+                  <p className="text-xl font-semibold text-slate-900">{count(followers.total ?? 0)}</p>
+                  <p className="text-[11px] uppercase tracking-wide text-slate-500">Total followers</p>
+                </div>
+                {followers.pages.map((page) => (
+                  <div key={page.channel || page.name || page.page_id} className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-center">
+                    <span className="mx-auto mb-1 flex size-8 items-center justify-center rounded-full bg-slate-100">
+                      {page.channel_type === 'Instagram Professional Account' ? <InstagramGlyph className="size-4 text-fuchsia-600" /> : <Users className="size-4 text-sky-600" />}
+                    </span>
+                    <p className="text-lg font-semibold text-slate-900">{count(page.followers) ?? '—'}</p>
+                    <p className="truncate text-[11px] text-slate-500" title={page.name || page.channel || ''}>{page.name || page.channel || page.page_id || 'Page'}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+          <section className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Individual follower &amp; subscription events</p>
+            <ul className="space-y-2">
           {rows.map((row) => (
             <li key={row.name} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
               <div className="flex flex-wrap items-center gap-2">
@@ -555,7 +579,9 @@ export function FeedTab({ company, channels, variant = 'feed', canSync = true }:
               </div>
             </li>
           ))}
-        </ul>
+            </ul>
+          </section>
+        </div>
       )}
 
       {shown < total ? (

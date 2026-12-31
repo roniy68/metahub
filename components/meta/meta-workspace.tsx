@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useMemo, useState, useTransition, type ComponentType, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, CloudDownload, ExternalLink, Globe, Link2, Megaphone, MessageSquare, Newspaper, RefreshCw, Rss, Send, ShoppingBag, UserPlus, Webhook, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Circle, CloudDownload, ExternalLink, Globe, Link2, Megaphone, MessageSquare, Newspaper, RefreshCw, Send, ShoppingBag, UserPlus, Users, Webhook, XCircle, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,9 +15,12 @@ import { LiveDot } from '@/components/meta/live-dot'
 import { ConfigurationModeSelector, CredentialSectionStatus, FALLBACK_CONFIGURATION_MODES, ManualAssetPanel, SystemUserTokenPanel } from '@/components/meta/configuration-modes'
 import { ActivationPanel, useActivation } from '@/components/meta/activation-console'
 import { CatalogManager } from '@/components/meta/catalog-manager'
+import { ChatInbox } from '@/components/meta/chat-inbox'
 import { DevConsoleGuide } from '@/components/meta/dev-console-guide'
 import { EmbeddedSignupCard } from '@/components/meta/embedded-signup-card'
 import { FeedTab } from '@/components/meta/feed-tab'
+import { InstagramGlyph } from '@/components/meta/channel-glyphs'
+import { InstagramTab } from '@/components/meta/instagram-tab'
 import { TeamAnalyticsPanels } from '@/components/meta/team-analytics-panels'
 import { PanelTabs } from '@/components/meta/panel-tabs'
 import { useToaster } from '@/components/ui/toaster'
@@ -27,7 +30,7 @@ import { useCompanyContext } from '@/hooks/use-company-context'
 import { useMetaRealtime } from '@/hooks/use-meta-realtime'
 import type { MetaChannel, MetaCompanyUser, MetaConnection, MetaConnectionSummary, MetaConversationThread, MetaIntegrationStatus, MetaInteraction, MetaLeadEvent, MetaLoadAll, MetaVerifyCheck, MetaVerifyReport, SessionUser } from '@/lib/types'
 
-type Tab = 'overview' | 'inbox' | 'feed' | 'subs' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
+type Tab = 'overview' | 'inbox' | 'feed' | 'instagram' | 'subs' | 'leads' | 'ads' | 'catalog' | 'publish' | 'signup' | 'setup'
 type PublishForm = { message: string; link: string; image_url: string; caption: string; reason: string; confirm: boolean }
 type ProductForm = { retailer_id: string; name: string; price: string; currency: string; availability: string; image_url: string; url: string; reason: string; confirm: boolean }
 type ProfileForm = { profileName: string; appId: string; loginConfigurationId: string; embeddedConfigId: string; graphApiVersion: string; appSecret: string; notes: string }
@@ -35,11 +38,12 @@ type ConnectionForm = { name: string; appId: string; loginConfigurationId: strin
 type AdUpdateForm = { object_id: string; object_type: string; status: string; daily_budget: string; lifetime_budget: string; reason: string; confirm: boolean }
 
 /** Tab access flags: `manager` = Manager only, `content` = Manager + Meta Content, `analyst` = Manager + Meta Analyst. */
-const TABS: Array<{ id: Tab; label: string; icon: LucideIcon; manager?: boolean; content?: boolean; analyst?: boolean }> = [
+const TABS: Array<{ id: Tab; label: string; icon: ComponentType<{ className?: string }>; manager?: boolean; content?: boolean; analyst?: boolean }> = [
   { id: 'overview', label: 'Overview', icon: CheckCircle2, analyst: true },
   { id: 'inbox', label: 'Inbox', icon: MessageSquare },
   { id: 'feed', label: 'Feed', icon: Newspaper },
-  { id: 'subs', label: 'Subscriptions', icon: Rss },
+  { id: 'instagram', label: 'Instagram', icon: InstagramGlyph, content: true },
+  { id: 'subs', label: 'Followers', icon: Users },
   { id: 'leads', label: 'Lead Ads', icon: Globe },
   { id: 'ads', label: 'Ads & Insights', icon: Megaphone, content: true },
   { id: 'catalog', label: 'Catalog', icon: ShoppingBag, content: true },
@@ -86,6 +90,9 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
   const [users, setUsers] = useState<MetaCompanyUser[]>([])
   const [selectedThread, setSelectedThread] = useState<MetaConversationThread | null>(null)
   const [messages, setMessages] = useState<MetaInteraction[]>([])
+  // Bumped on every realtime pulse that moves the open conversation; the inbox
+  // flashes its WhatsApp-style typing bubble for ~1s per bump.
+  const [pulseAt, setPulseAt] = useState(0)
   const [messageText, setMessageText] = useState('')
   const [templateName, setTemplateName] = useState('hello_world')
   const [availableAssets, setAvailableAssets] = useState<MetaAssetOption[]>([])
@@ -170,6 +177,12 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         void metaApi.threads({ company: company || undefined, page_size: 25 }).then((r) => setThreads(r?.data ?? [])).catch(() => {})
         void metaApi.leads({ company: company || undefined, page_size: 25 }).then((r) => setLeads(r?.data ?? [])).catch(() => {})
       }
+      // Fresh interaction activity on the open conversation: flash the typing
+      // overlay and reload its messages so new webhooks appear live.
+      if (signals.has('interactions') && selectedThread) {
+        setPulseAt((n) => n + 1)
+        void loadThread(selectedThread)
+      }
     },
   })
 
@@ -215,7 +228,14 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
     setSelectedThread(thread)
     try {
       const r = await metaApi.interactions({ company: company || undefined, search: thread.conversationId, page_size: 100 })
-      const rows = (r.data ?? []).filter((i) => (i.conversation_id || i.external_user_id || i.sender_contact) === thread.conversationId)
+      // Match on any identifying field: delivery-receipt System rows key the
+      // conversation off the business number, so a strict conversation_id-only
+      // filter would drop the very rows that power the tick marks.
+      const rows = (r.data ?? []).filter((i) =>
+        i.conversation_id === thread.conversationId ||
+        i.external_user_id === thread.conversationId ||
+        i.sender_contact === thread.conversationId,
+      )
       setMessages(rows.reverse())
     } catch (e) { setError(err(e)) }
   }
@@ -285,7 +305,7 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
 
       {tab === 'overview' ? <Overview status={status} connections={status?.connections ?? []} accountName={accountName} setAccountName={setAccountName} loaded={loaded} isManager={isManager} onConnect={() => connectAccount()} onReconnect={(id: string) => connectAccount(id)} onSync={() => run(async () => { await metaApi.syncAssets({ company }); setNotice('Assets synced.'); await load() })} /> : null}
 
-      {tab === 'inbox' ? <div className="space-y-3">{isManager ? <div className="flex flex-wrap items-center justify-end gap-2"><Button size="sm" variant="outline" onClick={() => run(async () => { const r = await syncChannels('chats', channels.filter((c) => c.type !== 'Ad Account' && c.type !== 'Catalogue')); setNotice(`Chat sync complete — ${r.imported} imported${r.failed ? ` · ${r.failed} channel${r.failed === 1 ? '' : 's'} failed` : ''}.`); await load() })} disabled={busy || loading}><CloudDownload className={busy ? 'size-4 animate-spin' : 'size-4'} />Sync chats</Button></div> : null}<Inbox threads={threads} selected={selectedThread} messages={messages} messageText={messageText} setMessageText={setMessageText} templateName={templateName} setTemplateName={setTemplateName} channels={channels} users={users} canManage={isManager} onAssign={(thread: MetaConversationThread, assignedTo: string) => run(async () => { await metaApi.assignConversation({ conversation_id: thread.conversationId, assigned_to: assignedTo, company: thread.company || company }); setNotice('Conversation assignment updated.'); await load(); await loadThread(thread) })} onSelect={(t: MetaConversationThread) => void loadThread(t)} onSend={() => run(async () => {
+      {tab === 'inbox' ? <ChatInbox threads={threads} selected={selectedThread} messages={messages} messageText={messageText} setMessageText={setMessageText} templateName={templateName} setTemplateName={setTemplateName} channels={channels} users={users} canManage={isManager} busy={busy || loading} pulseAt={pulseAt} onSyncChats={isManager ? () => run(async () => { const r = await syncChannels('chats', channels.filter((c) => c.type !== 'Ad Account' && c.type !== 'Catalogue')); setNotice(`Chat sync complete — ${r.imported} imported${r.failed ? ` · ${r.failed} channel${r.failed === 1 ? '' : 's'} failed` : ''}.`); await load() }) : undefined} onAssign={(thread: MetaConversationThread, assignedTo: string) => run(async () => { await metaApi.assignConversation({ conversation_id: thread.conversationId, assigned_to: assignedTo, company: thread.company || company }); setNotice('Conversation assignment updated.'); await load(); await loadThread(thread) })} onSelect={(t: MetaConversationThread) => void loadThread(t)} onSend={() => run(async () => {
         if (!selectedThread?.channel || !selectedThread.conversationId) throw new Error('Select a conversation')
         await metaApi.sendMessage({ channel: selectedThread.channel, recipient_id: selectedThread.conversationId, message: messageText })
         setMessageText(''); setNotice('Message sent.'); await loadThread(selectedThread)
@@ -293,9 +313,11 @@ export function MetaWorkspace({ user }: { user: SessionUser }) {
         if (!selectedThread?.channel || !selectedThread.conversationId) throw new Error('Select a conversation')
         await metaApi.sendTemplate({ channel: selectedThread.channel, recipient_id: selectedThread.conversationId, template_name: templateName, language_code: 'en_US', components: [] })
         setNotice('Template sent.'); await loadThread(selectedThread)
-      })} /></div> : null}
+      })} /> : null}
 
       {tab === 'feed' ? <FeedTab company={company} channels={channels} canSync={isManager} /> : null}
+
+      {tab === 'instagram' ? <InstagramTab company={company} channels={channels} canSync={isManager} /> : null}
 
       {tab === 'subs' ? <FeedTab variant="subs" company={company} channels={channels} /> : null}
 
@@ -400,40 +422,6 @@ function Overview({ status, connections, accountName, setAccountName, loaded, is
 }
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return <div className="flex items-start justify-between gap-4"><span className="text-slate-500">{label}</span><span className={mono ? 'max-w-[70%] break-all font-mono text-xs text-slate-900' : 'text-right font-medium text-slate-900'}>{value}</span></div>
-}
-
-function Inbox({ threads, selected, messages, messageText, setMessageText, templateName, setTemplateName, channels, users, canManage, onSelect, onSend, onTemplate, onAssign }: {
-  threads: MetaConversationThread[]; selected: MetaConversationThread | null; messages: MetaInteraction[]; messageText: string;
-  setMessageText: Dispatch<SetStateAction<string>>; templateName: string; setTemplateName: Dispatch<SetStateAction<string>>;
-  channels: MetaChannel[]; users: MetaCompanyUser[]; canManage: boolean; onSelect: (thread: MetaConversationThread) => void; onSend: () => void;
-  onTemplate: () => void; onAssign: (thread: MetaConversationThread, assignedTo: string) => void;
-}) {
-  const channelName = (id?: string) => channels.find((c: MetaChannel) => c.id === id)?.name || id || 'Unknown channel'
-  return <div className="grid gap-5 xl:grid-cols-[340px_minmax(0,1fr)]">
-    <Card className="min-h-[420px]"><CardHeader><CardTitle>Conversations</CardTitle><CardDescription>Webhook-backed Meta threads.</CardDescription></CardHeader><CardContent className="space-y-2">
-      {threads.length ? threads.map((t: MetaConversationThread) => <button key={t.conversationId} onClick={() => onSelect(t)} className={`w-full rounded-lg border px-3 py-3 text-left ${selected?.conversationId === t.conversationId ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
-        <div className="flex items-center justify-between gap-2"><p className="truncate text-sm font-semibold text-slate-900">{t.senderName || t.senderContact || t.conversationId}</p><Badge variant="outline">{t.messageCount}</Badge></div>
-        <p className="mt-1 truncate text-xs text-slate-500">{t.lastMessage || 'No message text'}</p>
-        <p className="mt-1 text-[11px] text-slate-400">{channelName(t.channel)}</p>
-      </button>) : <p className="text-sm text-slate-500">No conversations yet. Webhooks must deliver events first.</p>}
-    </CardContent></Card>
-    <Card className="min-h-[420px]"><CardHeader><CardTitle>{selected ? (selected.senderName || selected.conversationId) : 'Select a conversation'}</CardTitle><CardDescription>{selected ? channelName(selected.channel) : 'Messages and replies appear here.'}</CardDescription></CardHeader><CardContent className="space-y-4">
-      {selected && canManage ? <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-slate-500">Assigned to</span><select className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm" value={selected.assignedTo || ''} onChange={(e) => onAssign(selected, e.target.value)}><option value="">Unassigned</option>{users.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}</select></div> : null}
-      <div className="max-h-[360px] space-y-2 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3">
-        {messages.length ? messages.map((m: MetaInteraction) => <div key={m.name} className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${m.direction === 'Outbound' ? 'ml-auto bg-indigo-600 text-white' : 'bg-white text-slate-900 border border-slate-200'}`}><p className="whitespace-pre-wrap">{m.message_text || '(no text)'}</p><p className={`mt-1 text-[10px] ${m.direction === 'Outbound' ? 'text-indigo-100' : 'text-slate-400'}`}>{m.direction} · {m.status}</p></div>) : <p className="text-sm text-slate-500">No messages loaded.</p>}
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="reply">Reply</Label>
-        <textarea id="reply" className="min-h-24 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500" value={messageText} onChange={(e) => setMessageText(e.target.value)} placeholder="Type a reply..." />
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={onSend} disabled={!selected || !messageText.trim()}><Send className="size-4" />Send message</Button>
-          <Input className="max-w-[220px]" value={templateName} onChange={(e) => setTemplateName(e.target.value)} placeholder="Template name" />
-          <Button variant="outline" onClick={onTemplate} disabled={!selected || !templateName.trim()}>Send template</Button>
-        </div>
-        <p className="text-xs text-slate-500">WhatsApp templates require approved template names and appropriate channel type.</p>
-      </div>
-    </CardContent></Card>
-  </div>
 }
 
 function Leads({ leads, users, canManage, onCreate, onAssign }: { leads: MetaLeadEvent[]; users: MetaCompanyUser[]; canManage: boolean; onCreate: (id: string) => void; onAssign: (id: string, assignedTo: string) => void }) {

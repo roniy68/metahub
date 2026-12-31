@@ -117,7 +117,10 @@ export type MetaLeadAnalytics = {
   conversion_rate: number
 }
 export type MetaCompanyUser = { id: string; fullName: string; designation?: string; department?: string }
-export type MetaPageFollowers = { company?: string; pages?: Array<{ channel?: string; name?: string; page_id?: string; followers?: number | null }>; total?: number }
+export type MetaPageFollowers = { company?: string; pages?: Array<{ channel?: string; name?: string; page_id?: string; channel_type?: string; followers?: number | null }>; total?: number }
+export type MetaInstagramAccount = { channel: string; name?: string; account_id?: string; status?: string; enabled?: number; username?: string | null; followers_count?: number | null; follows_count?: number | null; media_count?: number | null; profile_picture_url?: string | null; biography?: string | null; website?: string | null; error?: string | null }
+export type MetaInstagramAccountsResponse = { company?: string; accounts?: MetaInstagramAccount[] }
+export type MetaInstagramMedia = { id: string; caption?: string; media_type?: string; media_url?: string; permalink?: string; timestamp?: string; username?: string }
 export type MetaConnectionSummary = MetaConnection & { channelCount: number }
 export type MetaLoadAll = {
   company: string
@@ -145,6 +148,34 @@ export type MetaContact = {
   locale?: string | null; avatarUrl?: string | null; consentStatus: string; tags: string[];
   crmLead?: string | null; crmCustomer?: string | null; firstSeenAt?: string | null; lastSeenAt?: string | null; notes?: string | null;
 }
+
+/** Conversation summary row attached to a contact detail payload. */
+export type MetaContactConversation = {
+  id: string; status: string; channel: string; channelType?: string | null;
+  unreadCount: number; priority: string; assignedTo?: string | null; aiHandoff: number;
+  messageCount: number; lastMessageAt?: string | null; lastMessage?: string | null; createdAt?: string | null;
+}
+
+/** Read-only summary of the CRM Lead linked to a contact (funnel visibility). */
+export type MetaContactLeadSummary = {
+  id: string; leadName?: string | null; status?: string | null; mobileNo?: string | null; email?: string | null;
+  owner?: string | null; source?: string | null; organization?: string | null; createdAt?: string | null; updatedAt?: string | null;
+}
+
+export type MetaContactDeal = {
+  id: string; status?: string | null; organization?: string | null; owner?: string | null;
+  probability?: number | null; closeDate?: string | null; transactionDate?: string | null;
+}
+
+export type MetaContactDetail = {
+  contact: MetaContact;
+  conversations: MetaContactConversation[];
+  messages: MetaMessage[];
+  crmLead?: MetaContactLeadSummary | null;
+  deals?: MetaContactDeal[];
+}
+
+export type MetaContactConvertResult = { contact: string; lead: string; created: boolean; leadStatus?: string | null }
 
 export type MetaMessage = {
   id: string; externalMessageId: string; company: string; conversation: string; channel: string;
