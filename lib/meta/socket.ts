@@ -121,6 +121,16 @@ function ensureSocket(): void {
       const next = io(`${config.socketUrl}/${config.namespace}`, {
         path: config.path,
         withCredentials: true,
+        // Transport choice matters in production: the ERP nginx rewrites the
+        // Origin header on /socket.io to the ERP host, so every polling response
+        // carries Access-Control-Allow-Origin for the ERP origin — never the page
+        // origin — and the browser blocks the read. WebSocket handshakes are not
+        // CORS-gated by browsers, and the server-side origin check passes because
+        // nginx normalizes Origin to equal Host. Locally there is no nginx
+        // rewrite: the browser sends Origin http://localhost:3000 and the socket
+        // Host is localhost, so the same check passes on hostname equality.
+        // If WebSocket is ever unavailable the watermark poll below keeps the UI live.
+        transports: ['websocket'],
       })
       socket = next
       next.on('connect', markSocketLive)
