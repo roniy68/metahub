@@ -14,6 +14,8 @@ export type Role =
   | 'Meta Agent'
   | 'Meta Content'
   | 'Meta Analyst'
+  | 'Telephony User'
+  | 'Telephony Manager'
 
 export type CWUserDto = {
   id: string
@@ -326,6 +328,76 @@ export type MetaCallNote = {
 }
 
 export type MetaCallNoteList = ApiListResponse<MetaCallNote>
+
+/** `workshop.api.telephony.configuration_status` — provider readiness for VoIP/SIP. */
+export type TelephonyConfigurationStatus = {
+  enabled: boolean
+  configured: boolean
+  provider: string | null
+  callerId: string | null
+  defaultExtensionConfigured: boolean
+  supports: { voice: boolean; video: boolean; inboundEvents: boolean }
+}
+
+/** `workshop.api.telephony.settings_detail` — manager-only provider settings (secrets never included). */
+export type TelephonySettingsDetail = {
+  enabled: boolean
+  provider: string
+  baseUrl: string
+  apiPath: string
+  username: string
+  authType: string
+  outboundEndpoint: string
+  outboundContext: string
+  defaultExtension: string
+  callerId: string
+  requestTimeoutSecs: number
+  verifyTls: boolean
+  notes: string
+  passwordConfigured: boolean
+  tokenConfigured: boolean
+  webhookSecretConfigured: boolean
+}
+
+/** `workshop.api.telephony.originate` return value (CW Call Record DTO). */
+export type TelephonyCallRecord = {
+  id: string
+  appointmentId?: string | null
+  customerId?: string | null
+  customerName?: string
+  direction?: string
+  durationSecs?: number
+  startedAt?: string | null
+  notes?: string
+  createdBy?: string
+  provider?: string
+  externalCallId?: string | null
+  fromNumber?: string | null
+  toNumber?: string | null
+  status?: string
+  endedAt?: string | null
+  failureReason?: string | null
+  leadId?: string | null
+  queue?: string | null
+  recordingUrl?: string | null
+}
+
+/** Provider call-history row (BOL IPTSP lookup by phone). */
+export type TelephonyHistoryRow = {
+  extension: string
+  destination: string
+  startedAt: string
+  durationSecs: number
+  status: string
+  recordingUrl?: string | null
+  externalCallId?: string | null
+  leadId?: string | null
+}
+
+export type TelephonyHistoryResult = {
+  data: TelephonyHistoryRow[]
+  meta: { page: number; pageSize: number; total: number; lastPage: number }
+}
 
 export type MetaBroadcast = {
   id: string; name: string; company: string; channel: string; status: string; audienceTag?: string | null;

@@ -50,6 +50,10 @@ import type {
   MetaVerifyReport,
   MetaWhatsAppOnboarding,
   MetaWebhookEvent,
+  TelephonyCallRecord,
+  TelephonyConfigurationStatus,
+  TelephonyHistoryResult,
+  TelephonySettingsDetail,
 } from '@/lib/types'
 
 type Query = Record<string, string | number | boolean | null | undefined>
@@ -140,6 +144,13 @@ export const metaApi = {
   initiateCall: (data: Body) => post<MetaCallInitiateResult>('/api/meta/calls/initiate', data),
   callNotes: (params: Query) => get<MetaCallNoteList>('/api/meta/calls/notes', params),
   saveCallNote: (data: Body) => post<{ name?: string }>('/api/meta/calls/note-save', data),
+
+  telephonyStatus: () => get<TelephonyConfigurationStatus>('/api/meta/telephony/status'),
+  telephonySettings: () => get<TelephonySettingsDetail>('/api/meta/telephony/settings'),
+  saveTelephonySettings: (data: Body) => post<unknown>('/api/meta/telephony/settings', data),
+  originateCall: (data: Body) => post<TelephonyCallRecord>('/api/meta/telephony/originate', data),
+  telephonyHistory: (params: Query) => get<TelephonyHistoryResult>('/api/meta/telephony/history', params),
+  revokeTelephonyToken: () => post<{ revoked?: boolean }>('/api/meta/telephony/revoke-token', {}),
 
   notifications: (params: Query) => get<MetaNotificationList>('/api/meta/notifications', params),
   markNotificationRead: (data: Body) => post<unknown>('/api/meta/notifications/read', data),
