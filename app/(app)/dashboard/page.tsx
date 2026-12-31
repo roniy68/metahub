@@ -10,6 +10,7 @@ import {
   Megaphone,
   Phone,
   Radio,
+  Send,
   ShieldCheck,
   Target,
   Users,
@@ -202,6 +203,7 @@ export default async function DashboardPage() {
           crmDeals={crmDeals}
           supplyChain={supplyChain}
           inbox={inbox}
+          delivery={summary?.delivery}
           calls={calls}
           webhooks={webhooks}
           channels={channels}
@@ -288,6 +290,7 @@ type DashboardMetricsProps = {
   crmDeals?: MetaDashboardSummary['crmDeals']
   supplyChain?: MetaDashboardSummary['supplyChain']
   inbox?: MetaDashboardSummary['inbox']
+  delivery?: MetaDashboardSummary['delivery']
   calls?: MetaDashboardSummary['calls']
   webhooks?: MetaDashboardSummary['webhooks']
   channels: MetaDashboardSummary['channels']
@@ -297,12 +300,81 @@ type DashboardMetricsProps = {
   elevated: boolean
 }
 
+const DELIVERY_STATUS_ROWS = [
+  { key: 'sent', label: 'Sent', bar: 'bg-slate-400', dot: 'bg-slate-400' },
+  { key: 'delivered', label: 'Delivered', bar: 'bg-sky-500', dot: 'bg-sky-500' },
+  { key: 'read', label: 'Read', bar: 'bg-emerald-500', dot: 'bg-emerald-500' },
+  { key: 'failed', label: 'Failed', bar: 'bg-rose-500', dot: 'bg-rose-500' },
+  { key: 'queued', label: 'Queued', bar: 'bg-amber-400', dot: 'bg-amber-400' },
+] as const
+
+function DeliveryPanel({ delivery }: { delivery?: MetaDashboardSummary['delivery'] }) {
+  const totals = delivery?.totals ?? {}
+  const daily = delivery?.daily ?? []
+  const dayTotal = (row: { date: string } & Record<string, number>) =>
+    DELIVERY_STATUS_ROWS.reduce((sum, status) => sum + (row[status.key] ?? 0), 0)
+  const maxDay = Math.max(1, ...daily.map(dayTotal))
+  const rate = delivery ? Math.round(delivery.deliveryRate * 100) : 0
+  return (
+    <SectionCard title="Message delivery" description="Outbound delivery receipts for the last 7 days." icon={Send}>
+      {delivery && delivery.total > 0 ? (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            {DELIVERY_STATUS_ROWS.map((status) => (
+              <span
+                key={status.key}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
+              >
+                <span className={`size-2 rounded-full ${status.dot}`} />
+                {status.label}
+                <span className="font-bold text-slate-950">{totals[status.key] ?? 0}</span>
+              </span>
+            ))}
+            <Badge className="ml-auto bg-indigo-600 text-white">{rate}% delivered</Badge>
+          </div>
+          <div className="flex h-28 items-end gap-1.5 sm:gap-2">
+            {daily.map((row) => {
+              const total = dayTotal(row)
+              return (
+                <div key={row.date} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${row.date}: ${total} outbound`}>
+                  <div className="flex h-20 w-full flex-col justify-end overflow-hidden rounded-md bg-slate-100">
+                    {DELIVERY_STATUS_ROWS.map((status) => {
+                      const count = row[status.key] ?? 0
+                      if (!count) return null
+                      return (
+                        <div
+                          key={status.key}
+                          className={`w-full ${status.bar}`}
+                          style={{ height: `${Math.max(4, Math.round((count / maxDay) * 100))}%` }}
+                        />
+                      )
+                    })}
+                  </div>
+                  <span className="truncate text-[9px] font-medium text-slate-400">{row.date.slice(5)}</span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-lg border border-dashed border-slate-300 py-8 text-center">
+          <p className="text-sm font-medium text-slate-900">No outbound messages in the last 7 days</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Delivery receipts appear here as webhooks confirm sent, delivered, and read.
+          </p>
+        </div>
+      )}
+    </SectionCard>
+  )
+}
+
 function DashboardMetrics({
   pipeline,
   crmLeads,
   crmDeals,
   supplyChain,
   inbox,
+  delivery,
   calls,
   webhooks,
   channels,
@@ -422,6 +494,8 @@ function DashboardMetrics({
           <p className="text-xs text-slate-500">No supply-chain data in scope.</p>
         )}
       </SectionCard>
+
+      <DeliveryPanel delivery={delivery} />
 
       <div className="grid gap-5 lg:grid-cols-3">
         <SectionCard title="Channels" description="Connected Meta assets in scope." icon={Radio} className="lg:col-span-1">

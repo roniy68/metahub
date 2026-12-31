@@ -52,6 +52,7 @@ export const ERP_METHODS = {
   metaInboxDeleteCannedReply: '/api/method/workshop.api.meta_inbox.delete_canned_reply',
   metaInboxFetchMedia: '/api/method/workshop.api.meta_inbox.fetch_media',
   metaInboxSetAIHandoff: '/api/method/workshop.api.meta_inbox.set_ai_handoff',
+  metaInboxDeliveryStats: '/api/method/workshop.api.meta_inbox.delivery_stats',
   metaAIGetSettings: '/api/method/workshop.api.meta_ai.get_settings',
   metaAISaveSettings: '/api/method/workshop.api.meta_ai.save_settings',
   metaAITestSettings: '/api/method/workshop.api.meta_ai.test_settings',

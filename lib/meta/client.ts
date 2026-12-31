@@ -34,6 +34,7 @@ import type {
   MetaEmbeddedExchangeResult,
   MetaConversation,
   MetaConversationThread,
+  MetaDeliveryStats,
   MetaIntegrationStatus,
   MetaInstagramAccountsResponse,
   MetaInstagramMedia,
@@ -126,6 +127,7 @@ export const metaApi = {
   setConversationStatus: (data: Body) => post<{ id: string; status: string }>('/api/meta/inbox/conversations/status', data),
   sendInboxMessage: (data: Body) => post<{ sent: boolean; message: string; response?: unknown }>('/api/meta/inbox/messages/send', data),
   setAIHandoff: (data: Body) => post<unknown>('/api/meta/inbox/handoff', data),
+  deliveryStats: (params?: Query) => get<MetaDeliveryStats>('/api/meta/inbox/delivery-stats', params),
 
   aiSettings: (company?: string) => get<MetaAISettings>('/api/meta/ai-settings', { company }),
   saveAISettings: (data: Body) => post<unknown>('/api/meta/ai-settings', data),

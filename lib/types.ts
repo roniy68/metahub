@@ -193,6 +193,8 @@ export type MetaDashboardSummary = {
     total: number
   }
   inbox: { contacts: number; conversations: number; unread: number; messagesToday: number; messagesWeek: number }
+  /** Outbound message delivery analytics (last 7 days); optional for older ERP builds. */
+  delivery?: MetaDeliveryStats
   calls: { total: number; today: number; missed: number }
   webhooks: { last24h: number; failed: number }
   channels: Array<{ id: string; name: string; type: string; status: string; enabled: number }>
@@ -226,6 +228,17 @@ export type MetaConversation = {
   /** 1 when a human has pinned the conversation — the AI stays silent until unpinned. */
   ai_handoff?: number | null;
   messages?: ApiListResponse<MetaMessage>;
+}
+
+/** Delivery analytics for outbound messages (meta_inbox.delivery_stats). */
+export type MetaDeliveryStats = {
+  company?: string | null
+  days: number
+  from: string
+  totals: Record<string, number>
+  total: number
+  deliveryRate: number
+  daily: Array<{ date: string } & Record<string, number>>
 }
 
 export type MetaWebhookEvent = {

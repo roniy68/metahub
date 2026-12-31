@@ -120,6 +120,9 @@ export function ContactsClient() {
   const [channels, setChannels] = useState<MetaChannel[]>([])
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'all' | BucketKey>('all')
+  /** Active list-level tag filter (server-side via contacts(tag=...)). Accumulates as tags are seen. */
+  const [tagFilter, setTagFilter] = useState('')
+  const [knownTags, setKnownTags] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -136,19 +139,28 @@ export function ContactsClient() {
   const [callTarget, setCallTarget] = useState<MetaContact | null>(null)
   const [callEpoch, setCallEpoch] = useState(0)
 
-  const load = useCallback(async (term: string) => {
+  const load = useCallback(async (term: string, tag?: string) => {
     setLoading(true)
     setError('')
     try {
-      const res = await metaApi.inboxContacts({ page: 1, page_size: 100, search: term || undefined })
-      setRows(res.data ?? [])
+      const res = await metaApi.inboxContacts({ page: 1, page_size: 100, search: term || undefined, tag: tag || undefined })
+      const data = res.data ?? []
+      setRows(data)
+      if (data.length) {
+        setKnownTags((prev) => {
+          const seen = new Set(prev)
+          for (const row of data) for (const t of row.tags ?? []) if (t && !seen.has(t)) seen.add(t)
+          const next = [...seen].sort((a, b) => a.localeCompare(b))
+          return next.length === prev.length ? prev : next
+        })
+      }
     } catch (err) { setError(getApiErrorMessage(err)) } finally { setLoading(false) }
   }, [])
 
   useEffect(() => {
-    const timer = setTimeout(() => { void load(search) }, 300)
+    const timer = setTimeout(() => { void load(search, tagFilter) }, 300)
     return () => clearTimeout(timer)
-  }, [load, search])
+  }, [load, search, tagFilter])
 
   // Channel identity map for avatar badges and filter chips.
   useEffect(() => {
@@ -217,7 +229,7 @@ export function ContactsClient() {
         notes: form.notes,
       })
       setNotice('Contact saved.')
-      await load(search)
+      await load(search, tagFilter)
       await loadDetail(selected.id)
     } catch (err) { setError(getApiErrorMessage(err)) } finally { setSaving(false) }
   }
@@ -229,7 +241,7 @@ export function ContactsClient() {
     try {
       await metaApi.setContactTags({ contact: selected.id, tags: clean })
       setNotice('Tags updated.')
-      await load(search)
+      await load(search, tagFilter)
     } catch (err) {
       setTags(detail?.contact?.tags ?? [])
       setError(getApiErrorMessage(err))
@@ -250,7 +262,7 @@ export function ContactsClient() {
     try {
       const result = await metaApi.convertContactToLead(selected.id)
       setNotice(result.created ? 'CRM Lead created and linked to this contact.' : 'This contact already has a CRM Lead.')
-      await load(search)
+      await load(search, tagFilter)
       await loadDetail(selected.id)
     } catch (err) { setError(getApiErrorMessage(err)) } finally { setConverting(false) }
   }
@@ -285,6 +297,21 @@ export function ContactsClient() {
                 return (
                   <button key={key} type="button" role="tab" aria-selected={active} onClick={() => setFilter(key)} className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition ${active ? bucket.activeChip : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
                     <Icon className="mr-1 inline size-3 align-[-2px]" />{bucket.label}<span className="ml-1 opacity-60">{bucketCounts.get(key)}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+          {knownTags.length > 1 ? (
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Filter contacts by tag">
+              <button type="button" role="tab" aria-selected={!tagFilter} onClick={() => setTagFilter('')} className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition ${!tagFilter ? 'border-indigo-500 bg-indigo-500 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                <Tag className="mr-1 inline size-3 align-[-2px]" />All tags
+              </button>
+              {knownTags.map((tag) => {
+                const active = tagFilter === tag
+                return (
+                  <button key={tag} type="button" role="tab" aria-selected={active} onClick={() => setTagFilter(active ? '' : tag)} className={`max-w-[140px] shrink-0 truncate rounded-full border px-2.5 py-1 text-xs font-medium transition ${active ? 'border-indigo-500 bg-indigo-500 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                    {tag}
                   </button>
                 )
               })}
